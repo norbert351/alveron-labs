@@ -803,8 +803,9 @@ export async function runDiscoveryStage(runId: string): Promise<DiscoveryStageRe
     ).catch(() => {});
 
     if (companyId) {
+      const firstSeenInRun = !companyIds.has(companyId);
       companyIds.add(companyId);
-      if (!website) noWebsiteCount++;
+      if (!website && firstSeenInRun) noWebsiteCount++;
     }
   }
 
