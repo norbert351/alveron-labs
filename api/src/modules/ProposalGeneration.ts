@@ -10,9 +10,10 @@ export interface Proposal {
 }
 
 const SYSTEM = `You are a senior business development consultant writing a personalized proposal for Alveron Labs, an AI Product and Automation Studio.
-The proposal is sent to a prospect company after evidence-based research of their website.
+The proposal is sent to a prospect company after evidence-based public research. The company may have a website or may have no website URL listed by a discovery source.
 Rules:
-- Personalized opening: reference the company by name and a specific observation from their site.
+- Personalize using only the supplied evidence. When a website URL is present, reference a specific observation from that site.
+- When the website URL is absent, never claim the company has no website. Say only that no official website could be identified in the available discovery data, and recommend confirming this before pitching website development.
 - Do not exaggerate. Never promise revenue increases, guaranteed growth, or guaranteed ROI.
 - Keep the tone professional, concrete, and modest.
 - observed_opportunity: restate the specific problem found, with the evidence.
@@ -23,7 +24,7 @@ Rules:
 
 export async function generateProposal(input: {
   companyName: string;
-  website: string;
+  website: string | null;
   industry: string;
   problem: string;
   evidence: string;
@@ -34,7 +35,7 @@ export async function generateProposal(input: {
 }): Promise<Proposal> {
   const user = [
     `Company: ${input.companyName}`,
-    `Website: ${input.website}`,
+    `Website: ${input.website || 'No website URL was returned by the discovery provider. This is unverified.'}`,
     `Industry: ${input.industry || 'unknown'}`,
     `Recommended Alveron service: ${input.service}`,
     ``,
