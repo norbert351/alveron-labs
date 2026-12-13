@@ -94,6 +94,59 @@ export function registerProposalRoutes(app: FastifyInstance) {
     reply.code(201).send({ proposal: res.rows[0] });
   });
 
+  app.post('/api/proposals/:id/accept', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    if (!Number.isSafeInteger(id) || id <= 0) return reply.code(400).send({ error: 'Invalid proposal id' });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const proposal = await client.query(
+        `SELECT p.*, c.name AS company_name, c.id AS company_id, o.matched_service, o.recommended_solution
+         FROM proposals p JOIN companies c ON c.id=p.company_id
+         LEFT JOIN opportunities o ON o.id=p.opportunity_id WHERE p.id=$1 FOR UPDATE`,
+        [id]
+      );
+      if (!proposal.rowCount) {
+        await client.query('ROLLBACK');
+        return reply.code(404).send({ error: 'Proposal not found' });
+      }
+      const p = proposal.rows[0];
+      const existing = await client.query('SELECT * FROM client_projects WHERE proposal_id=$1', [id]);
+      if (existing.rowCount) {
+        await client.query('COMMIT');
+        return reply.send({ project: existing.rows[0], already_created: true });
+      }
+      const project = await client.query(
+        `INSERT INTO client_projects (proposal_id, company_id, name, service_code, scope, status)
+         VALUES ($1,$2,$3,$4,$5,'kickoff') RETURNING *`,
+        [id, p.company_id, p.company_name + ' - ' + (p.matched_service || 'Client Project'),
+         p.matched_service || null, p.suggested_solution || p.recommended_solution || 'Confirm project scope with the client.']
+      );
+      const milestones = [
+        ['Kickoff and requirements confirmation','Confirm goals, users, scope, access and acceptance criteria.'],
+        ['Solution and delivery plan','Agree technical approach, milestones, dependencies and delivery dates.'],
+        ['Implementation','Build the agreed website, software or automation deliverables.'],
+        ['Quality assurance and client review','Test the work, collect feedback and resolve agreed issues.'],
+        ['Handover and support','Transfer access, documentation and agreed support arrangements.'],
+      ];
+      for (let i=0;i<milestones.length;i++) {
+        await client.query(
+          `INSERT INTO client_project_milestones (project_id,title,description,sort_order) VALUES ($1,$2,$3,$4)`,
+          [project.rows[0].id,milestones[i][0],milestones[i][1],i+1]
+        );
+      }
+      await client.query(`UPDATE proposals SET status='accepted', updated_at=now() WHERE id=$1`,[id]);
+      await client.query(`UPDATE companies SET stage='Won', status='won', updated_at=now() WHERE id=$1`,[p.company_id]);
+      await client.query('COMMIT');
+      return reply.code(201).send({ project: project.rows[0], already_created: false });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+
   app.patch('/api/proposals/:id', async (req, reply) => {
     const id = Number((req.params as any).id);
     const body: any = req.body || {};
