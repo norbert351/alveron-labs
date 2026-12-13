@@ -245,7 +245,7 @@ export async function upsertCompany(input: UpsertCompanyInput): Promise<number> 
          discovery_source = COALESCE(discovery_source, $11),
          discovery_external_id = COALESCE(discovery_external_id, $12),
          website = COALESCE(website, $13),
-         website_status = CASE WHEN $13 IS NOT NULL THEN 'found' ELSE COALESCE(website_status, 'not_listed') END,
+         website_status = CASE WHEN $13 IS NOT NULL THEN 'found' WHEN website_status = 'unknown' THEN 'not_listed' ELSE website_status END,
          updated_at = now()
        WHERE id = $1`,
       [id, uid, domain, input.country, input.region, input.city, input.language, input.latitude ?? null, input.longitude ?? null, input.industry, input.provider, input.external_id, input.website]
@@ -722,6 +722,7 @@ async function processCompany(
 export interface DiscoveryStageResult {
   discovered: number;
   valid: number;
+  no_website: number;
   company_ids: number[];
   error?: string;
 }
@@ -755,6 +756,7 @@ export async function runDiscoveryStage(runId: string): Promise<DiscoveryStageRe
 
   // Persist + validate discoveries; build the company work list.
   const companyIds = new Set<number>();
+  let noWebsiteCount = 0;
   for (const b of outcome.results) {
     if (companyIds.size >= run.requested_count) break;
     const website = b.website ? normalizeUrl(b.website) : null;
@@ -800,10 +802,13 @@ export async function runDiscoveryStage(runId: string): Promise<DiscoveryStageRe
       ]
     ).catch(() => {});
 
-    if (companyId) companyIds.add(companyId);
+    if (companyId) {
+      companyIds.add(companyId);
+      if (!website) noWebsiteCount++;
+    }
   }
 
-  return { discovered: outcome.results.length, valid: companyIds.size, company_ids: [...companyIds], error: outcome.error };
+  return { discovered: outcome.results.length, valid: companyIds.size, no_website: noWebsiteCount, company_ids: [...companyIds], error: outcome.error };
 }
 
 // ---------------------------------------------------------------------------
@@ -824,8 +829,9 @@ export async function runResearchRun(runId: string, opts: { force?: boolean } = 
   try {
     const disc = await runDiscoveryStage(runId);
     stats.discovered = disc.discovered;
-    stats.valid_websites = disc.valid;
+    stats.valid_websites = disc.valid - disc.no_website;
     stats.eligible_companies = disc.valid;
+    stats.businesses_without_website = disc.no_website;
     const companyIds = new Set<number>(disc.company_ids);
 
     const catalog = await loadServiceCatalog();
