@@ -22,12 +22,23 @@ type Prospect = {
 export default function BusinessProspectsPage() {
   const [prospects, setProspects] = useState<Prospect[] | null>(null);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState<number | null>(null);
 
   useEffect(() => {
     api.get<{ prospects: Prospect[] }>('/api/companies/without-website')
       .then((data) => setProspects(data.prospects))
       .catch((err) => setError(err.message || 'Unable to load business prospects'));
   }, []);
+
+  async function verifyAbsent(id: number) {
+    if (!window.confirm('Have you checked the business website and public profiles and confirmed that no official website exists?')) return;
+    setBusy(id); setError('');
+    try {
+      await api.patch(`/api/companies/${id}/website-status`, { status: 'verified_absent' });
+      setProspects((current) => current?.filter((item) => item.id !== id) || []);
+    } catch (err: any) { setError(err.message || 'Unable to update website status'); }
+    finally { setBusy(null); }
+  }
 
   return (
     <div className="mx-auto max-w-6xl animate-fade-up">
@@ -47,7 +58,7 @@ export default function BusinessProspectsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead><tr className="border-b border-obsidian-border text-xs uppercase tracking-wider text-ink-muted">
-                <th className="px-5 py-3">Business</th><th className="px-4 py-3">Location</th><th className="px-4 py-3">Industry</th><th className="px-4 py-3">Source</th><th className="px-4 py-3">Opportunities</th><th className="px-5 py-3">Added</th>
+                <th className="px-5 py-3">Business</th><th className="px-4 py-3">Location</th><th className="px-4 py-3">Industry</th><th className="px-4 py-3">Source</th><th className="px-4 py-3">Opportunities</th><th className="px-5 py-3">Added</th><th className="px-5 py-3">Review</th>
               </tr></thead>
               <tbody>
                 {prospects.map((p) => <tr key={p.id} className="border-b border-obsidian-border/50 last:border-0 hover:bg-obsidian-raised/40">
@@ -60,6 +71,7 @@ export default function BusinessProspectsPage() {
                   <td className="px-4 py-4 text-ink-muted">{p.discovery_source || 'Public discovery'}</td>
                   <td className="px-4 py-4 font-mono text-ink-soft">{p.opportunity_count || 0}</td>
                   <td className="px-5 py-4 text-xs text-ink-muted">{timeAgo(p.created_at)}</td>
+                  <td className="px-5 py-4"><button className="btn-ghost text-xs" disabled={busy !== null} onClick={() => void verifyAbsent(p.id)}>{busy === p.id ? 'Saving…' : 'Confirm no website'}</button></td>
                 </tr>)}
               </tbody>
             </table>
