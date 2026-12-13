@@ -857,7 +857,6 @@ export async function runResearchRun(runId: string, opts: { force?: boolean } = 
     for (const o of outcomes) {
       if (o.status === 'completed') stats.analyzed++;
       if (o.outcome === 'AI_ANALYSIS_FAILED') stats.ai_failed++;
-      if (o.outcome === 'NO_WEBSITE') stats.businesses_without_website++;
       if (o.status === 'failed') stats.failed++;
       stats.problems += o.problems;
       stats.opportunities += o.opportunities;
