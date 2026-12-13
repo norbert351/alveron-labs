@@ -59,6 +59,37 @@ export function registerCompanyRoutes(app: FastifyInstance) {
     reply.code(201).send({ company, job });
   });
 
+  app.patch('/api/companies/:id/website-status', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const status = String(body.status || '');
+    if (!Number.isSafeInteger(id) || id <= 0) return reply.code(400).send({ error: 'Invalid company id' });
+    if (status === 'verified_absent') {
+      const result = await pool.query(
+        `UPDATE companies SET website=NULL, website_status='verified_absent', website_checked_at=now(), updated_at=now()
+         WHERE id=$1 RETURNING id,name,website,website_status,website_checked_at`,
+        [id]
+      );
+      if (!result.rowCount) return reply.code(404).send({ error: 'Company not found' });
+      await logActivity({ actor: 'dashboard', action: 'website_absence_verified', entityType: 'company', entityId: id });
+      return reply.send({ company: result.rows[0] });
+    }
+    if (status === 'found') {
+      const website = normalizeWebsite(String(body.website || ''));
+      if (!website) return reply.code(400).send({ error: 'A valid website URL is required when marking a website as found' });
+      try { await assertSafeUrl(website); } catch (e: any) { return reply.code(400).send({ error: e.message }); }
+      const result = await pool.query(
+        `UPDATE companies SET website=$2, website_status='found', website_checked_at=now(), updated_at=now()
+         WHERE id=$1 RETURNING id,name,website,website_status,website_checked_at`,
+        [id, website]
+      );
+      if (!result.rowCount) return reply.code(404).send({ error: 'Company not found' });
+      await logActivity({ actor: 'dashboard', action: 'website_found_verified', entityType: 'company', entityId: id });
+      return reply.send({ company: result.rows[0] });
+    }
+    return reply.code(400).send({ error: 'status must be found or verified_absent' });
+  });
+
   app.get('/api/companies/without-website', async (req, reply) => {
     const query = req.query as Record<string, string | undefined>;
     const limit = Math.min(200, Math.max(1, Number(query.limit) || 100));
