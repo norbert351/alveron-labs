@@ -95,7 +95,7 @@ export default function ProposalsPage() {
               {p.status !== 'accepted' && (
                 <div className="mt-4 border-t border-obsidian-border pt-4">
                   <div className="flex flex-wrap gap-2">
-                    {p.status !== 'sent' && <button className="btn-secondary" disabled={busy !== null} onClick={() => generateOutreach(p)}>
+                    {p.status !== 'sent' && <button className="btn-ghost" disabled={busy !== null} onClick={() => generateOutreach(p)}>
                       {busy === p.id ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                       Generate outreach email
                     </button>}
