@@ -52,6 +52,12 @@ export function registerProposalRoutes(app: FastifyInstance) {
     );
     if (oppRes.rowCount === 0) return reply.code(404).send({ error: 'Opportunity not found' });
     const opp = oppRes.rows[0];
+    if (!opp.company_website && opp.matched_service === 'Website Development') {
+      const companyStatus = await pool.query('SELECT website_status FROM companies WHERE id=$1', [opp.company_id]);
+      if (companyStatus.rows[0]?.website_status !== 'verified_absent') {
+        return reply.code(409).send({ error: 'Verify that the business has no official website before generating a website-development proposal.' });
+      }
+    }
 
     const proposal = await generateProposal({
       companyName: opp.company_name,
