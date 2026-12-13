@@ -59,6 +59,22 @@ export function registerCompanyRoutes(app: FastifyInstance) {
     reply.code(201).send({ company, job });
   });
 
+  app.get('/api/companies/without-website', async (req, reply) => {
+    const query = req.query as Record<string, string | undefined>;
+    const limit = Math.min(200, Math.max(1, Number(query.limit) || 100));
+    const result = await pool.query(
+      `SELECT c.*,
+        (SELECT count(*) FROM opportunities o WHERE o.company_id=c.id) AS opportunity_count,
+        (SELECT count(*) FROM proposals p WHERE p.company_id=c.id) AS proposal_count
+       FROM companies c
+       WHERE c.website IS NULL OR c.website_status IN ('not_listed','not_found','unknown')
+       ORDER BY c.created_at DESC LIMIT $1`,
+      [limit]
+    );
+    return reply.send({ prospects: result.rows, total: result.rows.length,
+      note: 'A missing URL in discovery data is unverified and must not be described as confirmed website absence.' });
+  });
+
   app.get('/api/companies', async (req, reply) => {
     const { status } = req.query as any;
     const params: any[] = [];
