@@ -62,7 +62,7 @@ export default function ResearchPage() {
                 <a href={`/companies/${company.id}`} className="font-display text-base font-semibold text-ink hover:text-electric-bright">
                   {company.name}
                 </a>
-                <span className="text-xs text-ink-muted">{company.website.replace(/^https?:\/\//, '')}</span>
+                <span className="text-xs text-ink-muted">{company.website ? company.website.replace(/^https?:\/\//, '') : 'Website not listed'}</span>
                 <span className="ml-auto flex items-center gap-2">
                   <StatusPill status={report.status} />
                   <span className="text-xs text-ink-muted">{timeAgo(report.created_at)}</span>
