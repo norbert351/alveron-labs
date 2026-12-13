@@ -111,6 +111,10 @@ export function registerProposalRoutes(app: FastifyInstance) {
         return reply.code(404).send({ error: 'Proposal not found' });
       }
       const p = proposal.rows[0];
+      if (p.status === 'draft') {
+        await client.query('ROLLBACK');
+        return reply.code(409).send({ error: 'A draft proposal cannot be marked accepted. Send the proposal first or confirm its delivery status.' });
+      }
       const existing = await client.query('SELECT * FROM client_projects WHERE proposal_id=$1', [id]);
       if (existing.rowCount) {
         await client.query('COMMIT');
