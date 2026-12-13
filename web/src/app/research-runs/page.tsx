@@ -33,6 +33,7 @@ export default function ResearchRunsPage() {
   const [city, setCity] = useState('');
   const [language, setLanguage] = useState('');
   const [count, setCount] = useState('20');
+  const [includeNoWebsite, setIncludeNoWebsite] = useState(false);
 
   async function load() {
     try {
@@ -74,6 +75,7 @@ export default function ResearchRunsPage() {
         city: city || undefined,
         language: language || undefined,
         count: parseInt(count || '20', 10) || 20,
+        website_required: !includeNoWebsite,
       });
       await load();
     } catch (e: any) {
@@ -146,6 +148,10 @@ export default function ResearchRunsPage() {
             <input type="number" min={1} value={count} onChange={(e) => setCount(e.target.value)} className="input w-full" />
           </div>
         </div>
+        <label className="mt-4 flex items-start gap-2 text-sm text-ink-soft">
+          <input type="checkbox" checked={includeNoWebsite} onChange={(e) => setIncludeNoWebsite(e.target.checked)} className="mt-1" />
+          <span>Include businesses without a website URL listed by the discovery source. These records need manual verification before a website-development pitch.</span>
+        </label>
         <div className="mt-4">
           <button className="btn-primary" onClick={startRun} disabled={submitting}>
             {submitting ? 'Starting…' : 'Start Research'}
