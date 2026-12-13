@@ -65,7 +65,7 @@ export default function CompaniesPage() {
                         {c.name}
                         <ArrowUpRight size={13} className="opacity-0 transition-opacity group-hover:opacity-100" />
                       </Link>
-                      <div className="text-xs text-ink-muted">{c.website.replace(/^https?:\/\//, '')}</div>
+                      <div className="text-xs text-ink-muted">{c.website ? c.website.replace(/^https?:\/\//, '') : 'Website not listed'}</div>
                     </td>
                     <td className="px-4 py-4 text-ink-soft">{c.industry || '—'}</td>
                     <td className="px-4 py-4">
