@@ -205,7 +205,7 @@ async function loadServiceCatalog(): Promise<ServiceCatalogEntry[]> {
 
 export interface UpsertCompanyInput {
   name: string;
-  website: string;
+  website: string | null;
   provider: string;
   external_id: string;
   country?: string | null;
@@ -222,8 +222,9 @@ export interface UpsertCompanyInput {
  * the normalized domain (spec section 24).
  */
 export async function upsertCompany(input: UpsertCompanyInput): Promise<number> {
-  const domain = domainOf(input.website);
-  const uid = input.external_id ? `${input.provider}:${input.external_id}` : `domain:${domain}`;
+  const domain = domainOf(input.website || '');
+  const identity = input.external_id || `${input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}:${(input.city || '').toLowerCase()}`;
+  const uid = `${input.provider}:${identity}`;
   const existing = await pool.query(
     `SELECT id FROM companies WHERE company_uid = $1 OR (domain IS NOT NULL AND domain = $2) LIMIT 1`,
     [uid, domain]
@@ -243,19 +244,22 @@ export async function upsertCompany(input: UpsertCompanyInput): Promise<number> 
          industry = COALESCE(industry, $10),
          discovery_source = COALESCE(discovery_source, $11),
          discovery_external_id = COALESCE(discovery_external_id, $12),
+         website = COALESCE(website, $13),
+         website_status = CASE WHEN $13 IS NOT NULL THEN 'found' ELSE COALESCE(website_status, 'not_listed') END,
          updated_at = now()
        WHERE id = $1`,
-      [id, uid, domain, input.country, input.region, input.city, input.language, input.latitude ?? null, input.longitude ?? null, input.industry, input.provider, input.external_id]
+      [id, uid, domain, input.country, input.region, input.city, input.language, input.latitude ?? null, input.longitude ?? null, input.industry, input.provider, input.external_id, input.website]
     );
     return id;
   }
   const res = await pool.query(
-    `INSERT INTO companies (name, website, domain, company_uid, country, region, city, language, latitude, longitude, industry, discovery_source, discovery_external_id, discovered_at, stage, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, now(), 'Discovered', 'discovered')
+    `INSERT INTO companies (name, website, domain, company_uid, country, region, city, language, latitude, longitude, industry, discovery_source, discovery_external_id, discovered_at, stage, status, website_status)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, now(), 'Discovered', 'discovered', $14)
      RETURNING id`,
     [
       input.name, input.website, domain, uid, input.country, input.region, input.city, input.language,
       input.latitude ?? null, input.longitude ?? null, input.industry, input.provider, input.external_id,
+      input.website ? 'found' : 'not_listed',
     ]
   );
   return res.rows[0].id;
@@ -631,6 +635,42 @@ async function processCompany(
   const company = cRes.rows[0];
   if (!company) return { companyId, status: 'failed', outcome: 'INVALID_DOMAIN', problems: 0, opportunities: 0, error: 'Company not found' };
 
+  // A business with no website still has a valid commercial prospect record.
+  // Keep the finding explicitly provisional until a human verifies the online presence.
+  if (!company.website) {
+    const problem = 'No official website was listed by the discovery source. Website absence is unverified.';
+    const evidence = JSON.stringify([{
+      type: 'discovery_record',
+      source: company.discovery_source || 'public business discovery',
+      source_external_id: company.discovery_external_id || null,
+      location: [company.city, company.region, company.country].filter(Boolean).join(', '),
+      statement: 'The discovery provider did not return a website URL. This is not proof that the business has no website.',
+    }]);
+    const existing = await pool.query(
+      `SELECT id FROM opportunities WHERE company_id=$1 AND problem=$2 LIMIT 1`,
+      [companyId, problem]
+    );
+    if (!existing.rowCount) {
+      await pool.query(
+        `INSERT INTO opportunities (company_id, problem, evidence, confidence, business_impact, recommended_solution, matched_service, status)
+         VALUES ($1,$2,$3,0.45,'potential',$4,'Website Development','open')`,
+        [companyId, problem, evidence, 'Verify the business website and online presence. If no official website exists, propose a mobile-first site with the features relevant to its industry.']
+      );
+    }
+    await pool.query(
+      `UPDATE research_company_results SET status='completed', outcome='NO_WEBSITE', problems_count=0,
+       opportunities_count=1, error=NULL, updated_at=now() WHERE run_id=$1 AND company_id=$2`,
+      [runId, companyId]
+    );
+    await pool.query(
+      `UPDATE companies SET website_status='not_listed', research_status='completed',
+       last_researched_at=now(), stage=CASE WHEN stage='Researching' THEN 'Qualified' ELSE stage END,
+       updated_at=now() WHERE id=$1`,
+      [companyId]
+    );
+    return { companyId, status: 'completed', outcome: 'NO_WEBSITE', problems: 0, opportunities: 1 };
+  }
+
   // Idempotency: skip a fresh re-crawl inside the configured window unless forced.
   if (!opts.force && company.last_researched_at) {
     const ageDays = (Date.now() - new Date(company.last_researched_at).getTime()) / 86_400_000;
@@ -724,8 +764,8 @@ export async function runDiscoveryStage(runId: string): Promise<DiscoveryStageRe
 
     if (!website) {
       validation_status = 'no_website';
-      valid = false;
-      detail = 'No website listed for this business';
+      valid = run.website_required === false;
+      detail = 'No website was listed by the discovery provider. This does not prove the business has no website.';
     } else if (!isLikelyBusinessWebsite(website)) {
       validation_status = 'invalid_url';
       valid = false;
@@ -738,7 +778,7 @@ export async function runDiscoveryStage(runId: string): Promise<DiscoveryStageRe
     if (valid) {
       try {
         companyId = await upsertCompany({
-          name: b.name, website: website!, provider: b.provider, external_id: b.external_id,
+          name: b.name, website, provider: b.provider, external_id: b.external_id,
           country: b.country, region: b.region, city: b.city, language: run.language,
           latitude: b.latitude, longitude: b.longitude, industry: run.industry,
         });
@@ -778,13 +818,14 @@ export async function runResearchRun(runId: string, opts: { force?: boolean } = 
   log({ op: 'research_run_start', run_id: runId, status: 'running' });
 
   const stats: Record<string, number> = {
-    discovered: 0, valid_websites: 0, crawled: 0, analyzed: 0, problems: 0, opportunities: 0, failed: 0, ai_failed: 0,
+    discovered: 0, valid_websites: 0, eligible_companies: 0, businesses_without_website: 0, crawled: 0, analyzed: 0, problems: 0, opportunities: 0, failed: 0, ai_failed: 0,
   };
 
   try {
     const disc = await runDiscoveryStage(runId);
     stats.discovered = disc.discovered;
     stats.valid_websites = disc.valid;
+    stats.eligible_companies = disc.valid;
     const companyIds = new Set<number>(disc.company_ids);
 
     const catalog = await loadServiceCatalog();
@@ -810,6 +851,7 @@ export async function runResearchRun(runId: string, opts: { force?: boolean } = 
     for (const o of outcomes) {
       if (o.status === 'completed') stats.analyzed++;
       if (o.outcome === 'AI_ANALYSIS_FAILED') stats.ai_failed++;
+      if (o.outcome === 'NO_WEBSITE') stats.businesses_without_website++;
       if (o.status === 'failed') stats.failed++;
       stats.problems += o.problems;
       stats.opportunities += o.opportunities;
