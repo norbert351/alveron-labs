@@ -99,6 +99,12 @@ The `alveron-company-intelligence-discovery.json` workflow runs once daily. It c
 `GENERIC_TIMEZONE`. Telegram is optional. The briefing API and dashboard remain
 usable without Telegram credentials.
 
+Two additional workflows are included in the standard importer:
+- `alveron-weekly-website-audit.json` checks companies with a recorded website and stores static audit reports.
+- `alveron-public-contact-discovery.json` collects public email candidates from company homepages. It does not verify them or send messages. A person must review the evidence in the company dashboard and verify a candidate before outreach is allowed.
+
+The workflow importer validates the API response and updates existing workflows by name. All workflows are imported inactive. Keep the audit and contact discovery schedules disabled until the API, SearXNG, rate limits and company website list have been reviewed.
+
 ## Existing workflow environment access
 
 Some existing workflow definitions read environment variables with n8n's
