@@ -228,6 +228,18 @@ test('website audit, service catalogue and contact enrichment migrations are add
   }
 });
 
+test('contact form drafts are stored as manual-only records', () => {
+  const migration = readFileSync(new URL('../src/db/migrations/020_contact_form_drafts.sql', import.meta.url), 'utf8');
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS contact_form_drafts/i);
+  assert.match(migration, /status IN \('draft','submitted','dismissed'\)/i);
+  assert.match(migration, /form_fields JSONB/);
+  assert.match(migration, /has_captcha BOOLEAN/);
+  assert.doesNotMatch(migration, /\bDROP\s+(TABLE|COLUMN|INDEX)\b/i);
+  const routes = readFileSync(new URL('../src/routes/proposals.ts', import.meta.url), 'utf8');
+  assert.match(routes, /app\.post\('\/api\/proposals\/:id\/contact-form-draft'/);
+  assert.match(routes, /Alveron does not submit this form/);
+});
+
 test('client project update migration keeps an append-only project timeline', () => {
   const migration = readFileSync(new URL('../src/db/migrations/019_client_project_updates.sql', import.meta.url), 'utf8');
   assert.match(migration, /CREATE TABLE IF NOT EXISTS client_project_updates/i);
@@ -253,6 +265,19 @@ test('contact form extraction returns field metadata without collecting values',
   assert.equal(forms[0].fields.length, 3);
   assert.equal(forms[0].fields[0].label, 'Full name');
   assert.equal(forms[0].fields[0].required, true);
+  assert.ok(!JSON.stringify(forms).includes('private'));
+});
+
+test('public contact forms expose only metadata and manual submission targets', () => {
+  const forms = extractPublicContactForms(
+    '<form action="/contact/send" method="post"><label for="name">Name</label><input id="name" name="name" value="private"><textarea name="message"></textarea><div class="hcaptcha"></div></form>',
+    'https://business.example/contact'
+  );
+  assert.equal(forms.length, 1);
+  assert.equal(forms[0].actionUrl, 'https://business.example/contact/send');
+  assert.equal(forms[0].method, 'POST');
+  assert.equal(forms[0].sameOrigin, true);
+  assert.equal(forms[0].hasCaptcha, true);
   assert.ok(!JSON.stringify(forms).includes('private'));
 });
 
