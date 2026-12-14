@@ -32,9 +32,10 @@ Not claimed as complete:
 ## Phase 3: Public contact enrichment
 
 Implemented in this branch:
-- Extract email candidates from public homepage mailto links and visible text.
+- Extract email candidates from public homepage and crawled key-page mailto links and visible text.
 - Save the source URL, evidence snippet, extraction method and confidence.
 - Dashboard review, rejection and explicit human verification.
+- Detect public HTML contact forms on the homepage and crawled contact/support pages, and prepare a proposal-specific message draft with field metadata.
 - Daily inactive-by-default n8n workflow for contact candidate collection.
 - Email sending remains blocked until a company contact is verified.
 
@@ -71,7 +72,7 @@ Already merged:
 - Follow-ups are queued and sent through the same Alveron provider path, with idempotency and reply stop conditions.
 
 Still required:
-- Contact-form submission is draft/manual until a safe, permitted and testable adapter is implemented.
+- Contact-form messages can now be prepared as drafts with the public form URL, action metadata, field names, CAPTCHA/file-upload signals and a copyable message. Submission remains manual. No form values are collected and no form is auto-submitted.
 - Social messaging requires approved platform APIs and credentials. No browser automation or unsupported scraping should bypass platform rules.
 - Live Gmail/Microsoft/Resend delivery, reply webhooks, DNS, bounce handling and OAuth refresh must be tested with configured accounts.
 
@@ -81,6 +82,7 @@ Already merged:
 - Accepted proposals create a client project and starter milestones.
 - Project status and milestone tracking APIs and dashboard exist.
 - Durable project update timeline records notes, status changes and milestone changes with internal/client visibility labels.
+- Proposal acceptance writes a reliable automation outbox event. n8n can claim it with a lease, notify the internal team through Telegram and acknowledge or retry delivery.
 
 Still required:
 - Client-facing portal and external access controls, project approvals, file handover, time/budget tracking and service-level reporting.
@@ -90,6 +92,7 @@ Still required:
 
 Added in this branch:
 - API and dashboard systemd unit templates, an Nginx reverse-proxy example, VPS resource preflight checks and a repeatable release verification script.
+- n8n project-event notification workflow with leased retry handling. It remains inactive until Telegram credentials and the notification chat are configured.
 - Resource caps for n8n, SearXNG and optional Ollama containers.
 - CI validation for n8n workflow JSON, shell scripts and deployment assets.
 
