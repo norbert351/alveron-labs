@@ -144,11 +144,6 @@ export function registerCompanyIntelligenceRoutes(app: FastifyInstance) {
         [candidate.company_id,candidate.email,JSON.stringify([evidence])]
       );
       await client.query(`UPDATE company_contact_candidates SET status='verified',reviewed_at=now() WHERE id=$1`,[id]);
-      await client.query(
-        `UPDATE company_contact_candidates SET status='rejected',reviewed_at=now()
-         WHERE company_id=$1 AND email<>$2 AND status='pending'`,
-        [candidate.company_id,candidate.email]
-      );
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
