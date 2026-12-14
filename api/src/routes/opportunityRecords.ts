@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { pool, logActivity } from '../db.ts';
+import { pool } from '../db.ts';
 import { listOpportunitySourceRuns, runOpportunityDiscovery } from '../opportunities/discovery.ts';
-import { assertSafeUrl } from '../ssrf.ts';
 import { eq } from 'drizzle-orm';
 import { orm } from '../db/drizzle.ts';
 import { opportunityProfiles } from '../db/drizzle-schema.ts';
@@ -62,83 +61,6 @@ export function registerUnifiedOpportunityRoutes(app: FastifyInstance) {
       [limit]
     );
     return reply.send({ items: result.rows });
-  });
-
-  app.post('/api/opportunity-records/:id/check-source', async (req, reply) => {
-    const id = Number((req.params as any).id);
-    if (!Number.isSafeInteger(id) || id <= 0) return reply.code(400).send({ error: 'Invalid opportunity id' });
-    const recordResult = await pool.query(
-      `SELECT id,source_url,deadline_at,status FROM opportunity_records WHERE id=$1 LIMIT 1`,
-      [id]
-    );
-    if (!recordResult.rowCount) return reply.code(404).send({ error: 'Opportunity not found' });
-    const record = recordResult.rows[0];
-    if (['closed','expired','rejected','applied'].includes(record.status)) {
-      return reply.code(409).send({ error: 'Closed opportunity records are not checked automatically.' });
-    }
-    if (record.deadline_at && new Date(record.deadline_at).getTime() <= Date.now()) {
-      const expired = await pool.query(
-        `UPDATE opportunity_records SET status='expired',source_checked_at=now(),
-          expiry_reason='Published deadline passed',source_check_error=NULL,updated_at=now()
-         WHERE id=$1 RETURNING id,status,expiry_reason,source_checked_at`,
-        [id]
-      );
-      return reply.send({ opportunity: expired.rows[0], expired: true, reason: 'Published deadline passed' });
-    }
-    try {
-      await assertSafeUrl(String(record.source_url));
-      let response = await fetch(String(record.source_url), {
-        method: 'HEAD',
-        redirect: 'manual',
-        headers: { 'User-Agent': 'AlveronLabsSourceVerifier/1.0', 'Accept': 'text/html,application/xhtml+xml' },
-        signal: AbortSignal.timeout(12000),
-      });
-      if ([405,501].includes(response.status)) {
-        response = await fetch(String(record.source_url), {
-          method: 'GET',
-          redirect: 'manual',
-          headers: { 'User-Agent': 'AlveronLabsSourceVerifier/1.0', 'Accept': 'text/html,application/xhtml+xml', 'Range': 'bytes=0-0' },
-          signal: AbortSignal.timeout(12000),
-        });
-        await response.body?.cancel().catch(() => {});
-      }
-      const statusCode = response.status;
-      if ([404,410].includes(statusCode)) {
-        const updated = await pool.query(
-          `UPDATE opportunity_records SET status='expired',source_checked_at=now(),
-            source_http_status=$2,source_check_error=NULL,expiry_reason='Source returned HTTP ' || $2::text,updated_at=now()
-           WHERE id=$1 RETURNING id,status,source_checked_at,source_http_status,expiry_reason`,
-          [id,statusCode]
-        );
-        await logActivity({ actor: 'source_verifier', action: 'opportunity_source_expired', entityType: 'opportunity_record', entityId: id, detail: { status_code: statusCode } });
-        return reply.send({ opportunity: updated.rows[0], expired: true, reason: 'Source returned HTTP ' + statusCode });
-      }
-      const note = statusCode >= 200 && statusCode < 300
-        ? null
-        : statusCode >= 300 && statusCode < 400
-          ? 'Source redirected. Redirect target requires a separate review.'
-          : 'Source returned HTTP ' + statusCode + '. Availability remains unconfirmed.';
-      const updated = await pool.query(
-        `UPDATE opportunity_records SET source_checked_at=now(),source_http_status=$2,
-          source_check_error=$3,updated_at=now() WHERE id=$1
-         RETURNING id,status,source_checked_at,source_http_status,source_check_error`,
-        [id,statusCode,note]
-      );
-      return reply.send({
-        opportunity: updated.rows[0],
-        expired: false,
-        availability: statusCode >= 200 && statusCode < 300 ? 'source_reachable_unverified' : 'needs_review',
-        note: note || 'The source URL responded. This does not prove the listing is still open.',
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Source check failed';
-      const updated = await pool.query(
-        `UPDATE opportunity_records SET source_checked_at=now(),source_check_error=$2,updated_at=now()
-         WHERE id=$1 RETURNING id,status,source_checked_at,source_check_error`,
-        [id,message.slice(0,500)]
-      );
-      return reply.code(200).send({ opportunity: updated.rows[0], expired: false, availability: 'unknown', note: 'Source could not be checked. The opportunity was not marked expired.' });
-    }
   });
 
   app.get('/api/opportunity-records', async (req, reply) => {
