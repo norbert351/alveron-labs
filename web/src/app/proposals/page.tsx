@@ -10,12 +10,23 @@ export default function ProposalsPage() {
   const [props, setProps] = useState<Proposal[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<number | null>(null);
+  const [contactDrafts, setContactDrafts] = useState<Record<number, any>>({});
 
-  const load = useCallback(() => {
-    api
-      .get<{ proposals: Proposal[] }>('/api/proposals')
-      .then((d) => setProps(d.proposals))
-      .catch((e) => setError(e.message));
+  const load = useCallback(async () => {
+    try {
+      const [proposalData, draftData] = await Promise.all([
+        api.get<{ proposals: Proposal[] }>('/api/proposals'),
+        api.get<{ drafts: any[] }>('/api/contact-form-drafts'),
+      ]);
+      setProps(proposalData.proposals);
+      const latest: Record<number, any> = {};
+      for (const draft of draftData.drafts) {
+        if (!latest[draft.proposal_id]) latest[draft.proposal_id] = draft;
+      }
+      setContactDrafts(latest);
+    } catch (e: any) {
+      setError(e.message || 'Could not load proposals');
+    }
   }, []);
 
   useEffect(() => {
@@ -31,6 +42,35 @@ export default function ProposalsPage() {
       window.location.href = `/client-projects/${result.project.id}`;
     } catch (e: any) {
       setError(e.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function prepareContactForm(p: Proposal) {
+    setBusy(p.id);
+    setError('');
+    try {
+      const result = await api.post<{ draft: any }>(`/api/proposals/${p.id}/contact-form-draft`, {});
+      setContactDrafts((current) => ({ ...current, [p.id]: result.draft }));
+    } catch (e: any) {
+      const links = Array.isArray(e.contact_page_links) ? e.contact_page_links.join(', ') : '';
+      setError((e.message || 'Could not prepare contact form draft') + (links ? ' Contact pages found: ' + links : ''));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function markContactFormSubmitted(draft: any) {
+    if (!window.confirm('Have you manually reviewed and submitted this message on the company website?')) return;
+    setBusy(draft.proposal_id);
+    try {
+      const result = await api.patch<{ draft: any }>(`/api/contact-form-drafts/${draft.id}`, {
+        status: 'submitted', confirm: true, notes: 'Marked submitted by dashboard user after manual form submission.',
+      });
+      setContactDrafts((current) => ({ ...current, [draft.proposal_id]: result.draft }));
+    } catch (e: any) {
+      setError(e.message || 'Could not update contact form draft');
     } finally {
       setBusy(null);
     }
@@ -98,6 +138,28 @@ export default function ProposalsPage() {
                 <Section label="Timeline guidance" text={p.timeline_guidance || ''} />
               </div>
 
+              {contactDrafts[p.id] && (
+                <div className="mt-4 rounded-lg border border-obsidian-border bg-obsidian-raised/50 p-4">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-ink">Contact form draft #{contactDrafts[p.id].id}</span>
+                    <StatusPill status={contactDrafts[p.id].status} />
+                  </div>
+                  <a href={contactDrafts[p.id].target_page_url} target="_blank" rel="noreferrer" className="text-xs text-electric-bright hover:underline">Open public contact form page</a>
+                  <div className="mt-1 text-[10px] text-ink-muted">
+                    {contactDrafts[p.id].method} · {contactDrafts[p.id].same_origin ? 'same-origin form' : 'external form endpoint'}
+                    {contactDrafts[p.id].has_captcha ? ' · CAPTCHA detected' : ''}
+                    {contactDrafts[p.id].has_file_upload ? ' · file upload field present' : ''}
+                  </div>
+                  <textarea className="input mt-3 min-h-36 w-full text-xs" readOnly value={contactDrafts[p.id].message_body} />
+                  {contactDrafts[p.id].status === 'draft' && (
+                    <button className="btn-ghost mt-2" disabled={busy !== null} onClick={() => void markContactFormSubmitted(contactDrafts[p.id])}>
+                      Mark manually submitted
+                    </button>
+                  )}
+                  <p className="mt-2 text-[10px] text-ink-muted">Alveron prepares the message only. Review the page and submit it yourself. No form data or credentials are sent automatically.</p>
+                </div>
+              )}
+
               {p.status !== 'accepted' && (
                 <div className="mt-4 border-t border-obsidian-border pt-4">
                   <div className="flex flex-wrap gap-2">
@@ -105,6 +167,10 @@ export default function ProposalsPage() {
                       {busy === p.id ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                       Generate outreach email
                     </button>}
+                    <button className="btn-ghost" disabled={busy !== null || p.status === 'accepted'} onClick={() => prepareContactForm(p)}>
+                      {busy === p.id ? <Loader2 size={14} className="animate-spin" /> : null}
+                      Prepare contact form draft
+                    </button>
                     <button className="btn-primary" disabled={busy !== null} onClick={() => markAccepted(p)}>
                       {busy === p.id ? <Loader2 size={14} className="animate-spin" /> : null}
                       Confirm client acceptance
