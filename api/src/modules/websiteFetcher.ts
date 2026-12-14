@@ -183,9 +183,47 @@ export async function fetchSite(rawUrl: string): Promise<SiteSnapshot> {
     .slice(0, config.fetcher.maxContentChars);
 
   const tech = detectTech(html, combinedText);
+  const originUrl = new URL(finalUrl).origin;
+  const labelTargets = new Set<string>($('label[for]').map((_, el) => String($(el).attr('for') || '')).get());
+  let unlabeledFormFieldsCount = 0;
+  $('form input, form textarea, form select').each((_, el) => {
+    const field = $(el);
+    const id = String(field.attr('id') || '');
+    const hasLabel = Boolean((id && labelTargets.has(id)) || field.closest('label').length ||
+      field.attr('aria-label') || field.attr('aria-labelledby'));
+    if (!hasLabel && !['hidden', 'submit', 'button', 'reset'].includes(String(field.attr('type') || '').toLowerCase())) {
+      unlabeledFormFieldsCount++;
+    }
+  });
+  let internalLinksCount = 0;
+  let externalLinksCount = 0;
+  for (const link of allLinks) {
+    try {
+      const target = new URL(link, finalUrl);
+      if (target.origin === originUrl) internalLinksCount++;
+      else if (['http:', 'https:'].includes(target.protocol)) externalLinksCount++;
+    } catch { /* Invalid links are excluded from counts. */ }
+  }
+  const auditSignals = {
+    hasViewportMeta: Boolean($('meta[name="viewport"]').attr('content')),
+    canonicalUrl: $('link[rel="canonical"]').attr('href') || null,
+    robotsMeta: $('meta[name="robots"]').attr('content') || null,
+    hasOpenGraphTitle: Boolean($('meta[property="og:title"]').attr('content')),
+    hasOpenGraphDescription: Boolean($('meta[property="og:description"]').attr('content')),
+    formsCount: $('form').length,
+    formFieldsCount: $('form input, form textarea, form select').length,
+    unlabeledFormFieldsCount,
+    imagesCount: $('img').length,
+    imagesMissingAltCount: $('img').filter((_, el) => !String($(el).attr('alt') || '').trim()).length,
+    buttonsCount: $('button, input[type="submit"], [role="button"]').length,
+    internalLinksCount,
+    externalLinksCount,
+    scriptCount: $('script[src]').length,
+  };
 
   return {
     url: finalUrl,
+    auditSignals,
     title,
     metaDescription,
     h1s,
