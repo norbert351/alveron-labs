@@ -16,8 +16,19 @@ WORKFLOWS=(
   alveron-opportunity-discovery.json
   alveron-company-intelligence-discovery.json
   alveron-daily-opportunity-briefing.json
+  alveron-daily-analytics.json
+  alveron-error-handling.json
+  alveron-reply-detection.json
   alveron-weekly-website-audit.json
   alveron-public-contact-discovery.json
+  research-global-business-discovery.json
+  research-company-enrichment.json
+  research-website-crawl.json
+  research-signal-extraction.json
+  research-ai-problem-detection.json
+  research-opportunity-detection.json
+  research-solution-recommendation.json
+  research-pipeline-coordinator.json
 )
 
 TMP_DIR="$(mktemp -d)"
