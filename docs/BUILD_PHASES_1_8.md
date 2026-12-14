@@ -10,6 +10,7 @@ Implemented in this branch:
 - Hacker News actionable paid-work and agency-partnership signals.
 - Optional self-hosted SearXNG queries for public freelance listings, remote jobs, agency partnerships and public tenders/RFPs.
 - Source-specific run records, deduplication, source URLs and evidence snippets.
+- A daily inactive-by-default n8n workflow checks stale source URLs. Only explicit 404/410 responses or a published deadline can mark a record expired. 403, 429, redirects and network failures remain unknown or need review.
 - Procurement is stored as its own opportunity type. Search snippets remain partial evidence and require human review.
 
 Still required:
