@@ -228,6 +228,17 @@ test('website audit, service catalogue and contact enrichment migrations are add
   }
 });
 
+test('client project update migration keeps an append-only project timeline', () => {
+  const migration = readFileSync(new URL('../src/db/migrations/019_client_project_updates.sql', import.meta.url), 'utf8');
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS client_project_updates/i);
+  assert.match(migration, /visibility IN \('internal','client'\)/i);
+  assert.match(migration, /update_type IN \('note','status','milestone','handover'\)/i);
+  assert.doesNotMatch(migration, /\bDROP\s+(TABLE|COLUMN|INDEX)\b/i);
+  const routes = readFileSync(new URL('../src/routes/clientProjects.ts', import.meta.url), 'utf8');
+  assert.match(routes, /app\.get\('\/api\/client-projects\/:id\/updates'/);
+  assert.match(routes, /app\.post\('\/api\/client-projects\/:id\/updates'/);
+});
+
 test('public email extraction keeps source evidence and filters placeholder domains', () => {
   const candidates = extractPublicEmails(
     '<html><body><a href="mailto:hello@realbusiness.com">Email us</a><p>For support contact support@realbusiness.com or test@example.com</p></body></html>',
