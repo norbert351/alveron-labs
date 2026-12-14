@@ -217,3 +217,11 @@ test('API readiness endpoint confirms PostgreSQL connectivity', async () => {
   assert.equal(result.body.ok, true);
   assert.equal(result.body.database, 'ready');
 });
+
+test('stale opportunity queue is available and source checks reject unknown ids', async () => {
+  const stale = await request('/api/opportunity-records/stale?limit=5');
+  assert.equal(stale.status, 200);
+  assert.ok(Array.isArray(stale.body.items));
+  const missing = await request('/api/opportunity-records/999999/check-source', 'POST', {});
+  assert.equal(missing.status, 404);
+});
