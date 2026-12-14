@@ -116,7 +116,7 @@ async function mapConcurrent<T, R>(items: T[], concurrency: number, fn: (item: T
   return output;
 }
 
-async function discoverCompanySignals(company: { id: number; name: string; website: string }): Promise<FindingInput[]> {
+async function discoverCompanySignals(company: { id: number; name: string; website: string | null }): Promise<FindingInput[]> {
   const searches = [
     { q: `"${company.name}" startup launch founder product`, label: 'SearXNG / startup discovery' },
     { q: `"${company.name}" funding investment expansion hiring`, label: 'SearXNG / growth signals' },
@@ -129,8 +129,8 @@ async function discoverCompanySignals(company: { id: number; name: string; websi
   return results.flat();
 }
 
-async function discoverCustomerPain(company: { name: string; website: string }): Promise<FindingInput[]> {
-  const host = new URL(company.website).hostname.replace(/^www\./, '');
+async function discoverCustomerPain(company: { name: string; website: string | null }): Promise<FindingInput[]> {
+  const host = company.website ? new URL(company.website).hostname.replace(/^www\./, '') : '';
   const searches = [
     { q: `site:reddit.com "${company.name}" OR "${host}" (problem OR issue OR complaint OR alternative)`, label: 'SearXNG / Reddit complaints' },
     { q: `site:g2.com/products "${company.name}" reviews problems`, label: 'SearXNG / G2 reviews' },
@@ -142,9 +142,9 @@ async function discoverCustomerPain(company: { name: string; website: string }):
 }
 
 async function discoverTechnicalSignals(company: { name: string; website: string }): Promise<FindingInput[]> {
-  const host = new URL(company.website).hostname.replace(/^www\\./, '');
+  const host = company.website ? new URL(company.website).hostname.replace(/^www\\./, '') : '';
   const findings: FindingInput[] = [];
-  const githubQuery = encodeURIComponent(`"${company.name}" OR "${host}"`);
+  const githubQuery = encodeURIComponent(host ? `"${company.name}" OR "${host}"` : `"${company.name}"`);
   try {
     const github = await getJson(`https://api.github.com/search/issues?q=${githubQuery}+is:issue&sort=updated&order=desc&per_page=${maxResults}`, {
       Accept: 'application/vnd.github+json',
@@ -272,7 +272,7 @@ async function generateLocalCompanySummary(companyId: number, companyName: strin
 export async function runCompanyIntelligence(companyId: number) {
   const companyResult = await pool.query('SELECT id, name, website FROM companies WHERE id = $1 LIMIT 1', [companyId]);
   if (!companyResult.rowCount) throw new Error('Company not found');
-  const company = companyResult.rows[0] as { id: number; name: string; website: string };
+  const company = companyResult.rows[0] as { id: number; name: string; website: string | null };
   const runs: SourceRun[] = [];
   const base = searxngEndpoint();
   if (base) {
@@ -282,7 +282,11 @@ export async function runCompanyIntelligence(companyId: number) {
     runs.push({ source: 'SearXNG web research', status: 'skipped', fetched: 0, stored: 0, error: 'Set ALVERON_SEARXNG_URL to your self-hosted SearXNG instance' });
   }
   runs.push(await runSource(companyId, 'GitHub and Hacker News technical signals', () => discoverTechnicalSignals(company)));
-  runs.push(await runSource(companyId, 'Open technology fingerprint', () => detectTechnologies(companyId, company.website)));
+  if (company.website) {
+    runs.push(await runSource(companyId, 'Open technology fingerprint', () => detectTechnologies(companyId, company.website as string)));
+  } else {
+    runs.push({ source: 'Open technology fingerprint', status: 'skipped', fetched: 0, stored: 0, error: 'No website URL is recorded. Verify the official website before running a technology fingerprint.' });
+  }
   const counts = runs.reduce((acc, run) => ({ fetched: acc.fetched + run.fetched, stored: acc.stored + run.stored }), { fetched: 0, stored: 0 });
   const aiSummary = await generateLocalCompanySummary(company.id, company.name);
   return { company: { id: company.id, name: company.name, website: company.website }, runs, totals: counts, ai_summary: aiSummary };
