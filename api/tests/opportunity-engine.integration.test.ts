@@ -210,3 +210,10 @@ test('contact form draft creation requires an existing proposal', async () => {
   const result = await request('/api/proposals/999999/contact-form-draft', 'POST', {});
   assert.equal(result.status, 404);
 });
+
+test('API readiness endpoint confirms PostgreSQL connectivity', async () => {
+  const result = await request('/api/ready');
+  assert.equal(result.status, 200);
+  assert.equal(result.body.ok, true);
+  assert.equal(result.body.database, 'ready');
+});
