@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { pool } from '../db.ts';
 import { generateProposal } from '../modules/ProposalGeneration.ts';
+import { fetchSite } from '../modules/websiteFetcher.ts';
 
 export function registerProposalRoutes(app: FastifyInstance) {
   app.get('/api/proposals', async (req, reply) => {
@@ -124,6 +125,91 @@ export function registerProposalRoutes(app: FastifyInstance) {
       [opp.company_id, JSON.stringify({ from: 'Qualified', to: 'Proposal Ready', note: 'Proposal generated' })]
     ).catch(() => {});
     reply.code(201).send({ proposal: res.rows[0] });
+  });
+
+  app.post('/api/proposals/:id/contact-form-draft', async (req, reply) => {
+    const proposalId = Number((req.params as any).id);
+    if (!Number.isSafeInteger(proposalId) || proposalId <= 0) return reply.code(400).send({ error: 'Invalid proposal id' });
+    const result = await pool.query(
+      `SELECT p.*,c.name AS company_name,c.website AS company_website
+       FROM proposals p JOIN companies c ON c.id=p.company_id WHERE p.id=$1 LIMIT 1`,
+      [proposalId]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: 'Proposal not found' });
+    const proposal = result.rows[0];
+    if (!proposal.company_website) return reply.code(409).send({ error: 'A verified company website is required to find a public contact form.' });
+    let snapshot;
+    try {
+      snapshot = await fetchSite(String(proposal.company_website));
+    } catch (error) {
+      return reply.code(502).send({ error: error instanceof Error ? error.message.slice(0,500) : 'Could not inspect the public website' });
+    }
+    const forms = snapshot.contactForms || [];
+    if (!forms.length) {
+      return reply.code(409).send({
+        error: 'No public HTML contact form was detected on the homepage or crawled contact pages.',
+        contact_page_links: snapshot.contactPageLinks || [],
+        note: 'A JavaScript-only, embedded or login-gated form may not be visible to the static crawler.',
+      });
+    }
+    const form = [...forms].sort((a,b) =>
+      Number(b.sameOrigin) - Number(a.sameOrigin) +
+      Number(a.hasCaptcha) - Number(b.hasCaptcha) +
+      b.fields.length - a.fields.length
+    )[0];
+    const service = String(proposal.service_code || proposal.proposal_type || 'the proposed service').replace(/_/g,' ');
+    const message = [
+      'Hello ' + proposal.company_name + ',',
+      '',
+      'I am reaching out from Alveron Labs after reviewing the public information available about your business.',
+      '',
+      'The opportunity we identified: ' + String(proposal.observed_opportunity || 'There may be an opportunity to improve part of your digital workflow.'),
+      '',
+      'We believe we could help with ' + service + '.',
+      String(proposal.scope_summary || proposal.suggested_solution || ''),
+      '',
+      'If this is relevant to your current priorities, I would be glad to share a short plan and confirm the requirements with you.',
+      '',
+      'Regards,',
+      'Alveron Labs',
+    ].filter((line) => line !== undefined).join('\n').slice(0, 5000);
+    const saved = await pool.query(
+      `INSERT INTO contact_form_drafts
+        (proposal_id,company_id,target_page_url,action_url,method,same_origin,form_fields,has_captcha,has_file_upload,message_body)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10) RETURNING *`,
+      [proposalId,proposal.company_id,form.pageUrl,form.actionUrl,form.method,form.sameOrigin,
+        JSON.stringify(form.fields),form.hasCaptcha,form.hasFileUpload,message]
+    );
+    return reply.code(201).send({
+      draft: saved.rows[0],
+      note: 'Draft only. Open the public page, review the fields and message, then submit manually. Alveron does not submit this form.',
+    });
+  });
+
+  app.get('/api/contact-form-drafts/:id', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    if (!Number.isSafeInteger(id) || id <= 0) return reply.code(400).send({ error: 'Invalid contact form draft id' });
+    const result = await pool.query('SELECT * FROM contact_form_drafts WHERE id=$1 LIMIT 1', [id]);
+    if (!result.rowCount) return reply.code(404).send({ error: 'Contact form draft not found' });
+    return reply.send({ draft: result.rows[0] });
+  });
+
+  app.patch('/api/contact-form-drafts/:id', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    const body: any = req.body || {};
+    const status = String(body.status || '');
+    if (!Number.isSafeInteger(id) || id <= 0) return reply.code(400).send({ error: 'Invalid contact form draft id' });
+    if (!['submitted','dismissed'].includes(status)) return reply.code(400).send({ error: 'status must be submitted or dismissed' });
+    if (body.confirm !== true) return reply.code(400).send({ error: 'Explicit confirmation is required to record this manual action' });
+    const result = await pool.query(
+      `UPDATE contact_form_drafts SET status=$2,
+        submitted_at=CASE WHEN $2='submitted' THEN now() ELSE submitted_at END,
+        notes=COALESCE($3,notes),updated_at=now()
+       WHERE id=$1 AND status='draft' RETURNING *`,
+      [id,status,body.notes ? String(body.notes).slice(0,1000) : null]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: 'Draft not found or already closed' });
+    return reply.send({ draft: result.rows[0] });
   });
 
   app.post('/api/proposals/:id/accept', async (req, reply) => {
