@@ -40,7 +40,7 @@ stage whitelist, delivery status whitelist, batch size cap of 100 leads).
 - Approve without confirm → 400. Re-approve after draft → 409.
 - Edits before approval set `edited_before_send: true`.
 - Rejection records `rejected_reason`.
-- The API never sends email; it only queues. n8n transmits.
+- Initial outreach requires explicit human approval. The Alveron API sends through the connected Gmail, Microsoft Graph or Resend provider adapter and records the provider result. n8n schedules and calls the API send route. The sender rejects unverified recipients, unapproved initial outreach and ineligible follow-ups.
 
 ## Secrets
 
