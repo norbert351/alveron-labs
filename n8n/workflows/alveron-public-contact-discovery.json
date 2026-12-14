@@ -29,8 +29,8 @@
         "headerParameters": {
           "parameters": [
             {
-              "name": "X-Webhook-Key",
-              "value": "={{ $env.ALVERON_WEBHOOK_TOKEN }}"
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.ALVERON_INTERNAL_TOKEN }}"
             }
           ]
         },
@@ -69,8 +69,8 @@
         "headerParameters": {
           "parameters": [
             {
-              "name": "X-Webhook-Key",
-              "value": "={{ $env.ALVERON_WEBHOOK_TOKEN }}"
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.ALVERON_INTERNAL_TOKEN }}"
             }
           ]
         },
