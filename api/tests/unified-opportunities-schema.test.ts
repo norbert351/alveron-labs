@@ -1,4 +1,4 @@
-import { extractPublicEmails } from '../src/modules/websiteFetcher.ts';
+import { extractPublicContactForms, extractPublicEmails } from '../src/modules/websiteFetcher.ts';
 import { auditSiteSnapshot } from '../src/modules/websiteAudit.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -237,6 +237,23 @@ test('client project update migration keeps an append-only project timeline', ()
   const routes = readFileSync(new URL('../src/routes/clientProjects.ts', import.meta.url), 'utf8');
   assert.match(routes, /app\.get\('\/api\/client-projects\/:id\/updates'/);
   assert.match(routes, /app\.post\('\/api\/client-projects\/:id\/updates'/);
+});
+
+test('contact form extraction returns field metadata without collecting values', () => {
+  const forms = extractPublicContactForms(
+    '<html><body><form action="/contact/send" method="post"><label for="full-name">Full name</label><input id="full-name" name="name" required value="private"><input name="email" type="email" aria-label="Work email"><textarea name="message"></textarea><div class="g-recaptcha"></div><input name="attachment" type="file"></form></body></html>',
+    'https://company.example/contact'
+  );
+  assert.equal(forms.length, 1);
+  assert.equal(forms[0].actionUrl, 'https://company.example/contact/send');
+  assert.equal(forms[0].method, 'POST');
+  assert.equal(forms[0].sameOrigin, true);
+  assert.equal(forms[0].hasCaptcha, true);
+  assert.equal(forms[0].hasFileUpload, true);
+  assert.equal(forms[0].fields.length, 3);
+  assert.equal(forms[0].fields[0].label, 'Full name');
+  assert.equal(forms[0].fields[0].required, true);
+  assert.ok(!JSON.stringify(forms).includes('private'));
 });
 
 test('public email extraction keeps source evidence and filters placeholder domains', () => {
