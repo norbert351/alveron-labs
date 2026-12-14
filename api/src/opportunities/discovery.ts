@@ -1,4 +1,5 @@
 import { pool } from '../db.ts';
+import { assertSafeUrl } from '../ssrf.ts';
 
 type ProviderJob = {
   id: string;
@@ -211,6 +212,44 @@ async function getJson(url: string, userAgent: string): Promise<any> {
   return response.json();
 }
 
+async function discoverSearchEngineJobs(query: string, opportunityType: 'remote_job' | 'paid_task' | 'agency_contract'): Promise<ProviderJob[]> {
+  const rawBase = process.env.ALVERON_SEARXNG_URL?.trim();
+  if (!rawBase) return [];
+  const base = new URL(rawBase);
+  if (!['http:', 'https:'].includes(base.protocol)) throw new Error('SearXNG URL must use HTTP or HTTPS');
+  const search = new URL('/search', base);
+  search.searchParams.set('q', query);
+  search.searchParams.set('format', 'json');
+  search.searchParams.set('language', 'en');
+  const data = await getJson(search.toString(), 'AlveronLabsOpportunityResearch/1.0 (+https://github.com/norbert351/alveron-labs)');
+  const results = Array.isArray(data?.results) ? data.results.slice(0, 40) : [];
+  const jobs: ProviderJob[] = [];
+  for (const item of results) {
+    const title = text(item?.title, 300);
+    const description = text(item?.content, 6000);
+    const rawUrl = typeof item?.url === 'string' ? item.url : '';
+    if (!title || !rawUrl || !/\b(job|hiring|contract|freelance|developer|engineer|writer|project|consultant|tender|request for proposal|rfp)\b/i.test(title + ' ' + (description || ''))) continue;
+    let url: string;
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password) continue;
+      await assertSafeUrl(parsed.toString());
+      url = parsed.toString();
+    } catch { continue; }
+    jobs.push({
+      id: url, title, company: null, url, description,
+      location: null, employmentType: null, salary: null,
+      salaryMin: null, salaryMax: null, currency: null, deadline: null,
+      publishedAt: text(item?.publishedDate, 80),
+      tags: tags(item?.category ? [item.category] : []), source: 'SearXNG',
+      isRemote: /\b(remote|worldwide|anywhere)\b/i.test(title + ' ' + (description || '')),
+      forcedType: opportunityType,
+      sourceEvidence: [{ url, text: 'Public search result returned for query: ' + query + '. Snippet: ' + (description || title), type: 'public_search_snippet' }],
+    });
+  }
+  return jobs;
+}
+
 async function recentRun(source: string): Promise<boolean> {
   const result = await pool.query(
     `SELECT created_at FROM opportunity_source_runs
@@ -370,6 +409,15 @@ export async function runOpportunityDiscovery() {
     if (!Array.isArray(data?.jobs)) throw new Error('Unexpected Jobicy response');
     return data.jobs.map(normalizeJobicy).filter((job: ProviderJob | null): job is ProviderJob => Boolean(job));
   }, 'remote_job', 'Jobicy', { count: 50 }));
+
+  const searchQueries: Array<{ type: 'remote_job' | 'paid_task' | 'agency_contract'; name: string; query: string }> = [
+    { type: 'paid_task', name: 'SearXNG / freelance and contract work', query: '(site:upwork.com/freelance-jobs OR site:contra.com OR site:freelancer.com/projects) (developer OR designer OR automation) (contract OR project OR freelance)' },
+    { type: 'remote_job', name: 'SearXNG / public remote job listings', query: '(site:wellfound.com/jobs OR site:otta.com/jobs OR site:workable.com) (remote OR worldwide) (developer OR engineer OR product)' },
+    { type: 'agency_contract', name: 'SearXNG / agency partnerships', query: '(agency subcontract OR white label development OR implementation partner) (contract OR paid OR project)' },
+  ];
+  for (const item of searchQueries) {
+    results.push(await ingestProvider('SearXNG', () => discoverSearchEngineJobs(item.query, item.type), item.type, item.name, { query: item.query, provider: 'self_hosted_searxng' }));
+  }
 
   const hnSince = Math.floor((Date.now() - 45 * 24 * 60 * 60 * 1000) / 1000);
   const hnQueries: Array<{ type: 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content'; query: string }> = [
