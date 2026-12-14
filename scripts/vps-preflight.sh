@@ -42,6 +42,7 @@ MEM_AVAIL_MB="$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)"
 if (( MEM_AVAIL_MB >= 1200 )); then ok "Available memory is ${MEM_AVAIL_MB} MB"; else warn "Available memory is ${MEM_AVAIL_MB} MB. Avoid building API, web, n8n, SearXNG and Ollama concurrently."; fi
 
 if curl -fsS --max-time 3 http://127.0.0.1:3100/api/health >/dev/null 2>&1; then ok "Alveron API health endpoint responds"; else warn "Alveron API is not responding on 127.0.0.1:3100"; fi
+if curl -fsS --max-time 3 http://127.0.0.1:3100/api/ready >/dev/null 2>&1; then ok "Alveron API and PostgreSQL readiness check passes"; else warn "Alveron API or PostgreSQL is not ready"; fi
 if curl -fsS --max-time 3 http://127.0.0.1:5678/healthz >/dev/null 2>&1; then ok "n8n health endpoint responds"; else warn "n8n is not responding on 127.0.0.1:5678"; fi
 if curl -fsS --max-time 3 http://127.0.0.1:8080/ >/dev/null 2>&1; then ok "SearXNG responds on 127.0.0.1:8080"; else warn "SearXNG is not responding on 127.0.0.1:8080"; fi
 
