@@ -155,3 +155,21 @@ test('client project delivery tables and API are available after migration', asy
   assert.equal(result.status, 200);
   assert.ok(Array.isArray(result.body.projects));
 });
+
+test('public contact verification rejects invalid or unsupported contact claims', async () => {
+  const invalidEmail = await request('/api/companies/1/contact', 'PATCH', {
+    email: 'not-an-email',
+    source_url: 'https://example.com/contact',
+    evidence_note: 'Listed on public contact page',
+    confirm: true,
+  });
+  assert.equal(invalidEmail.status, 400);
+
+  const missingConfirmation = await request('/api/companies/1/contact', 'PATCH', {
+    email: 'sales@example.com',
+    source_url: 'https://example.com/contact',
+    evidence_note: 'Listed on public contact page',
+    confirm: false,
+  });
+  assert.equal(missingConfirmation.status, 400);
+});
