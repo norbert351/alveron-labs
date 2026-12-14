@@ -20,6 +20,7 @@ export default function CompanyDetailPage() {
   const [contactEmail, setContactEmail] = useState('');
   const [contactSource, setContactSource] = useState('');
   const [contactNote, setContactNote] = useState('');
+  const [auditReports, setAuditReports] = useState<any[]>([]);
 
   const load = useCallback(() => {
     api
@@ -27,6 +28,23 @@ export default function CompanyDetailPage() {
       .then(setData)
       .catch((e) => setError(e.message));
   }, [id]);
+
+  useEffect(() => {
+    api.get<{ reports: any[] }>(`/api/companies/${id}/website-audits`).then((result) => setAuditReports(result.reports)).catch(() => {});
+  }, [id]);
+
+  async function runWebsiteAudit() {
+    setBusy('website-audit');
+    setMsg('');
+    try {
+      const result = await api.post<{ report: any }>(`/api/companies/${id}/website-audit`, {});
+      setAuditReports((current) => [result.report, ...current]);
+    } catch (e: any) {
+      setMsg(e.message || 'Website audit failed');
+    } finally {
+      setBusy('');
+    }
+  }
 
   useEffect(() => {
     load();
@@ -167,6 +185,39 @@ export default function CompanyDetailPage() {
               </div>
             </div>
           )}
+
+          <section className="card p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="section-title">Website audit</div>
+                <p className="mt-1 text-xs text-ink-muted">Static checks for SEO metadata, mobile viewport, headings, image alternatives and visible lead-capture paths.</p>
+              </div>
+              <button className="btn-primary" onClick={runWebsiteAudit} disabled={!!busy || !company.website}>
+                {busy === 'website-audit' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                Run audit
+              </button>
+            </div>
+            {!company.website && <p className="text-xs text-amber-300">A verified website URL is needed before an audit can run.</p>}
+            {auditReports.length > 0 ? (
+              <div className="space-y-3">
+                {auditReports.slice(0, 3).map((audit) => (
+                  <div key={audit.id} className="flex items-center justify-between gap-3 rounded-lg bg-obsidian-raised p-3">
+                    <div>
+                      <div className="text-sm font-medium text-ink">Audit #{audit.id}</div>
+                      <div className="text-[11px] text-ink-muted">{new Date(audit.created_at).toLocaleString()} · {Array.isArray(audit.findings) ? audit.findings.length : 0} findings</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-mono text-lg text-ink">{audit.score ?? '—'}<span className="text-xs text-ink-muted">/100</span></div>
+                      <div className="text-[10px] text-ink-muted">static audit score</div>
+                    </div>
+                  </div>
+                ))}
+                <p className="text-[11px] leading-relaxed text-ink-muted">Performance, Core Web Vitals, broken links and authenticated checkout are not tested by this audit.</p>
+              </div>
+            ) : (
+              <p className="text-xs text-ink-muted">No saved website audit yet.</p>
+            )}
+          </section>
 
           {opportunities.length > 0 && (
             <div className="space-y-3">
