@@ -84,18 +84,49 @@ export function registerOpportunityIntelligenceRoutes(app: FastifyInstance) {
   app.post('/api/opportunity-records/:id/check-source', async (req, reply) => {
     const id = Number((req.params as any).id);
     if (!Number.isSafeInteger(id) || id <= 0) return reply.code(400).send({ error: 'Invalid opportunity id' });
-    const result = await pool.query('SELECT id, source_url, qualification FROM opportunity_records WHERE id = $1', [id]);
-    if (!result.rowCount) return reply.code(404).send({ error: 'Opportunity not found' });
-    const check = await checkSourceReachability(String(result.rows[0].source_url));
-    await pool.query(
-      `UPDATE opportunity_records
-       SET qualification = COALESCE(qualification, '{}'::jsonb) || jsonb_build_object('source_check', $2::jsonb),
-           last_verified_at = CASE WHEN $3 = 'reachable' THEN now() ELSE last_verified_at END,
-           updated_at = now()
-       WHERE id = $1`,
-      [id, JSON.stringify(check), check.state]
+    const result = await pool.query(
+      'SELECT id,source_url,qualification,deadline_at,status FROM opportunity_records WHERE id=$1 LIMIT 1',
+      [id]
     );
-    return reply.send({ opportunity_id: id, source_check: check, verification_status: 'unchanged', note: 'A reachable URL confirms only that the source responded. Review the listing itself before treating the opportunity as open or verified.' });
+    if (!result.rowCount) return reply.code(404).send({ error: 'Opportunity not found' });
+    const record = result.rows[0];
+    if (['closed','expired','rejected','applied'].includes(record.status)) {
+      return reply.code(409).send({ error: 'Closed opportunity records are not checked automatically.' });
+    }
+    if (record.deadline_at && new Date(record.deadline_at).getTime() <= Date.now()) {
+      const expired = await pool.query(
+        `UPDATE opportunity_records SET status='expired',source_checked_at=now(),
+          expiry_reason='Published deadline passed',source_check_error=NULL,updated_at=now()
+         WHERE id=$1 RETURNING id,status,expiry_reason,source_checked_at`,
+        [id]
+      );
+      return reply.send({ opportunity: expired.rows[0], expired: true, reason: 'Published deadline passed' });
+    }
+    const check = await checkSourceReachability(String(record.source_url));
+    const expired = check.state === 'not_found';
+    const note = expired ? 'The source returned HTTP 404 or 410.' : check.state === 'reachable'
+      ? 'The source URL responded. This does not prove the listing is still open.'
+      : check.detail;
+    const updated = await pool.query(
+      `UPDATE opportunity_records SET
+         status=CASE WHEN $2::boolean THEN 'expired' ELSE status END,
+         source_checked_at=$3::timestamptz,source_http_status=$4,
+         source_check_error=CASE WHEN $5='reachable' OR $5='not_found' THEN NULL ELSE $6 END,
+         expiry_reason=CASE WHEN $2::boolean THEN $7 ELSE expiry_reason END,
+         qualification=COALESCE(qualification,'{}'::jsonb) || jsonb_build_object('source_check',$8::jsonb),
+         updated_at=now()
+       WHERE id=$1
+       RETURNING id,status,source_checked_at,source_http_status,source_check_error,expiry_reason`,
+      [id,expired,check.checked_at,check.http_status,check.state,check.detail,
+        'Source returned HTTP ' + String(check.http_status),JSON.stringify(check)]
+    );
+    return reply.send({
+      opportunity: updated.rows[0],
+      source_check: check,
+      expired,
+      availability: check.state === 'reachable' ? 'source_reachable_unverified' : check.state,
+      note,
+    });
   });
 
   app.post('/api/opportunity-records/:id/assess', async (req, reply) => {
