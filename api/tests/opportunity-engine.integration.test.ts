@@ -173,3 +173,20 @@ test('public contact verification rejects invalid or unsupported contact claims'
   });
   assert.equal(missingConfirmation.status, 400);
 });
+
+test('service catalogue is seeded with scoped services and delivery guidance', async () => {
+  const result = await request('/api/services');
+  assert.equal(result.status, 200);
+  assert.ok(Array.isArray(result.body.services));
+  assert.ok(result.body.services.length >= 8);
+  const automation = result.body.services.find((service: any) => service.code === 'ai_automation');
+  assert.ok(automation);
+  assert.ok(Array.isArray(automation.capabilities));
+  assert.ok(Array.isArray(automation.deliverables));
+  assert.match(automation.pricing_guidance, /Quote after discovery/i);
+});
+
+test('website audit endpoint refuses unverified or missing website URLs', async () => {
+  const result = await request('/api/companies/999999/website-audit', 'POST', {});
+  assert.equal(result.status, 404);
+});
