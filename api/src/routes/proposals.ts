@@ -59,6 +59,14 @@ export function registerProposalRoutes(app: FastifyInstance) {
       }
     }
 
+    const serviceResult = await pool.query(
+      `SELECT code,name,description,capabilities,deliverables,technical_requirements,
+              pricing_guidance,typical_delivery_days
+       FROM service_catalog WHERE active=true AND (code=$1 OR lower(name)=lower($1)) LIMIT 1`,
+      [String(opp.matched_service || '')]
+    );
+    const serviceContext = serviceResult.rows[0] || null;
+
     const proposal = await generateProposal({
       companyName: opp.company_name,
       website: opp.company_website,
@@ -68,14 +76,24 @@ export function registerProposalRoutes(app: FastifyInstance) {
       business_impact: opp.business_impact,
       solution: opp.recommended_solution,
       expected_benefit: opp.business_impact,
-      service: opp.matched_service,
+      service: serviceContext?.name || opp.matched_service,
+      serviceContext: serviceContext ? {
+        description: serviceContext.description || '',
+        capabilities: serviceContext.capabilities || [],
+        deliverables: serviceContext.deliverables || [],
+        requirements: serviceContext.technical_requirements || [],
+        pricingGuidance: serviceContext.pricing_guidance,
+        typicalDeliveryDays: serviceContext.typical_delivery_days,
+      } : undefined,
     });
 
     const res = await pool.query(
       `INSERT INTO proposals
          (company_id, opportunity_id, opening, observed_opportunity, evidence,
-          suggested_solution, expected_benefit, next_step, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'draft')
+          suggested_solution, expected_benefit, next_step, status, proposal_type,
+          service_code, scope_summary, deliverables, assumptions, exclusions,
+          pricing_guidance, timeline_guidance)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9,$10,$11,$12::jsonb,$13::jsonb,$14::jsonb,$15,$16)
        RETURNING *`,
       [
         opp.company_id,
@@ -86,6 +104,14 @@ export function registerProposalRoutes(app: FastifyInstance) {
         proposal.suggested_solution,
         proposal.expected_benefit,
         proposal.next_step,
+        serviceContext?.code || null,
+        serviceContext?.code || 'general',
+        proposal.scope_summary,
+        JSON.stringify(proposal.deliverables),
+        JSON.stringify(proposal.assumptions),
+        JSON.stringify(proposal.exclusions),
+        proposal.pricing_guidance,
+        proposal.timeline_guidance,
       ]
     );
     await pool.query(`UPDATE opportunities SET status = 'proposed' WHERE id = $1`, [oppId]);
