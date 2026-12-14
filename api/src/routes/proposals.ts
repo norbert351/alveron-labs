@@ -281,6 +281,21 @@ export function registerProposalRoutes(app: FastifyInstance) {
           [project.rows[0].id,milestones[i][0],milestones[i][1],i+1]
         );
       }
+      await client.query(
+        `INSERT INTO automation_outbox
+          (event_key,event_type,aggregate_type,aggregate_id,payload)
+         VALUES ($1,'client_project.created','client_project',$2,$3::jsonb)
+         ON CONFLICT (event_key) DO NOTHING`,
+        ['client_project.created:' + project.rows[0].id, project.rows[0].id, JSON.stringify({
+          project_id: project.rows[0].id,
+          proposal_id: id,
+          company_id: p.company_id,
+          company_name: p.company_name,
+          project_name: project.rows[0].name,
+          service_code: p.service_code || p.matched_service || null,
+          scope_summary: p.scope_summary || p.suggested_solution || '',
+        })]
+      );
       await client.query(`UPDATE proposals SET status='accepted', updated_at=now() WHERE id=$1`,[id]);
       await client.query(`UPDATE companies SET stage='Won', status='won', updated_at=now() WHERE id=$1`,[p.company_id]);
       await client.query('COMMIT');
