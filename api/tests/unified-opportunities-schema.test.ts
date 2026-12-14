@@ -152,6 +152,21 @@ test('Hacker News paid research comments are classified only with paid-study evi
   }, 'paid_research'), null);
 });
 
+test('procurement opportunities have a distinct persisted type and classifier', () => {
+  const procurementMigration = readFileSync(
+    new URL('../src/db/migrations/016_procurement_opportunities.sql', import.meta.url),
+    'utf8'
+  );
+  assert.match(procurementMigration, /'procurement'/);
+  const sample = normalizeArbeitnow({
+    slug: 'rfp-1', title: 'Software RFP', company_name: 'Public Buyer',
+    url: 'https://arbeitnow.com/jobs/rfp-1',
+    description: 'Invitation to bid for software development services.',
+  });
+  assert.ok(sample);
+  assert.equal(classifyOpportunityType({ ...sample, title: 'Request for Proposal: Software Development', description: 'Invitation to bid for IT services.' }), 'procurement');
+});
+
 test('opportunity outcome migration stores a durable human event history', () => {
   const outcomes = readFileSync(
     new URL('../src/db/migrations/008_opportunity_outcomes.sql', import.meta.url),
