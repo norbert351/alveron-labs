@@ -101,11 +101,11 @@ usable without Telegram credentials.
 
 The standard importer includes scheduled website audits, public contact candidate discovery and client project event notifications. The project notification workflow requires `ALVERON_TELEGRAM_BOT_TOKEN` and `ALVERON_TELEGRAM_CHAT_ID`. It uses the API outbox lease and retry endpoints. Workflow execution data saving is disabled for this workflow because the Telegram bot token is part of the Telegram API URL. Keep the workflow inactive until credentials are configured and the notification destination is confirmed.
 
-Two additional workflows are included in the standard importer:
+The website and contact discovery workflows are included in the standard importer:
 - `alveron-weekly-website-audit.json` checks companies with a recorded website and stores static audit reports.
 - `alveron-public-contact-discovery.json` collects public email candidates from company homepages. It does not verify them or send messages. A person must review the evidence in the company dashboard and verify a candidate before outreach is allowed.
 
-The workflow importer validates the API response and updates existing workflows by name. All workflows are imported inactive. Keep the audit and contact discovery schedules disabled until the API, SearXNG, rate limits and company website list have been reviewed.
+The workflow importer validates the API response and updates existing inactive workflows by name. It skips workflows that are currently active, so deactivate a workflow in n8n before importing a change. Keep the audit and contact discovery schedules disabled until the API, SearXNG, rate limits and company website list have been reviewed.
 
 ## Existing workflow environment access
 
