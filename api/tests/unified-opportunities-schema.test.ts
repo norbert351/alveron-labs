@@ -209,6 +209,24 @@ test('Arbeitnow and Jobicy public job feeds normalize and retain source provenan
   assert.equal(normalizeJobicy({ id: 1, jobTitle: 'Unsafe', url: 'https://evil.example/jobs/1' }), null);
 });
 
+test('website audit, service catalogue and contact enrichment migrations are additive', () => {
+  const auditMigration = readFileSync(new URL('../src/db/migrations/015_website_audits_service_catalog.sql', import.meta.url), 'utf8');
+  const proposalMigration = readFileSync(new URL('../src/db/migrations/017_service_specific_proposals.sql', import.meta.url), 'utf8');
+  const contactsMigration = readFileSync(new URL('../src/db/migrations/018_public_contact_candidates.sql', import.meta.url), 'utf8');
+  assert.match(auditMigration, /CREATE TABLE IF NOT EXISTS website_audit_reports/i);
+  assert.match(auditMigration, /ON CONFLICT \(code\) DO UPDATE/i);
+  for (const code of ['website_development','ecommerce','website_redesign','seo_improvement','api_integration','ai_automation','crm_system','business_dashboard','mobile_app','maintenance_support']) {
+    assert.ok(auditMigration.includes("'" + code + "'"), 'missing service: ' + code);
+  }
+  assert.match(proposalMigration, /scope_summary/);
+  assert.match(proposalMigration, /deliverables JSONB/);
+  assert.match(contactsMigration, /CREATE TABLE IF NOT EXISTS company_contact_candidates/i);
+  assert.match(contactsMigration, /UNIQUE \(company_id,email,source_url\)/i);
+  for (const migration of [auditMigration,proposalMigration,contactsMigration]) {
+    assert.doesNotMatch(migration, /\bDROP\s+(TABLE|COLUMN|INDEX)\b/i);
+  }
+});
+
 test('static website audit reports only observed HTML signals and explicit test limits', () => {
   const audit = auditSiteSnapshot({
     url: 'https://example.com/',
