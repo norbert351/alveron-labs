@@ -21,6 +21,7 @@ import { registerEmailAccountRoutes } from './routes/emailAccounts.ts';
 import { registerLeadSourceRoutes } from './routes/leadSources.ts';
 import { registerResearchRoutes } from './routes/research.ts';
 import { registerClientProjectRoutes } from './routes/clientProjects.ts';
+import { registerServiceCatalogRoutes } from './routes/serviceCatalog.ts';
 
 async function main() {
   await initDb();
@@ -107,6 +108,7 @@ async function main() {
   registerLeadSourceRoutes(app);
   registerResearchRoutes(app);
   registerClientProjectRoutes(app);
+  registerServiceCatalogRoutes(app);
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
   console.log(`[alveron-api] listening on http://0.0.0.0:${config.port}`);
