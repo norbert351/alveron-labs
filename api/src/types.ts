@@ -56,6 +56,7 @@ export interface SiteSnapshot {
   links: string[];
   tech: string[];
   pageCount: number;
+  publicEmails?: Array<{ email: string; sourceUrl: string; evidence: string; confidence: number; method: 'mailto' | 'visible_text' }>;
   auditSignals?: {
     hasViewportMeta: boolean;
     canonicalUrl: string | null;
