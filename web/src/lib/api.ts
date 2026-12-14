@@ -135,6 +135,14 @@ export interface Proposal {
   suggested_solution: string;
   expected_benefit: string;
   next_step: string;
+  proposal_type?: string;
+  service_code?: string | null;
+  scope_summary?: string;
+  deliverables?: string[];
+  assumptions?: string[];
+  exclusions?: string[];
+  pricing_guidance?: string | null;
+  timeline_guidance?: string | null;
   status: string;
   company_name?: string;
   created_at: string;
