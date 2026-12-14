@@ -140,3 +140,18 @@ test('opportunity intelligence summary, briefing and learning endpoints are avai
   assert.equal(learning.status, 200);
   assert.ok(Array.isArray(learning.body.by_type));
 });
+
+
+test('business prospects without listed websites are available after migration', async () => {
+  const result = await request('/api/companies/without-website?limit=10');
+  assert.equal(result.status, 200);
+  assert.ok(Array.isArray(result.body.prospects));
+  assert.equal(typeof result.body.total, 'number');
+  assert.match(result.body.note, /unverified/i);
+});
+
+test('client project delivery tables and API are available after migration', async () => {
+  const result = await request('/api/client-projects');
+  assert.equal(result.status, 200);
+  assert.ok(Array.isArray(result.body.projects));
+});

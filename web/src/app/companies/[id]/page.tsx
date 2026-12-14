@@ -83,9 +83,15 @@ export default function CompanyDetailPage() {
             <StatusPill status={company.status} />
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-ink-soft">
-            <a href={company.website} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 hover:text-electric-bright">
-              <Globe size={13} /> {company.website.replace(/^https?:\/\//, '')}
-            </a>
+            {company.website ? (
+              <a href={company.website} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 hover:text-electric-bright">
+                <Globe size={13} /> {company.website.replace(/^https?:\/\//, '')}
+              </a>
+            ) : (
+              <div className="flex items-center gap-1.5 text-amber-300">
+                <Globe size={13} /> Website not listed, verify online presence
+              </div>
+            )}
             {company.industry && <span className="text-ink-muted">{company.industry}</span>}
             {company.lead_source && (
               <span className="badge border-violet/30 bg-violet/10 text-violet-bright">lead: {company.lead_source}</span>

@@ -22,6 +22,20 @@ export default function ProposalsPage() {
     load();
   }, [load]);
 
+  async function markAccepted(p: Proposal) {
+    if (!window.confirm('Confirm that this client has accepted the proposal and create a delivery project?')) return;
+    setBusy(p.id);
+    try {
+      const result = await api.post<{ project: { id: number } }>(`/api/proposals/${p.id}/accept`);
+      load();
+      window.location.href = `/client-projects/${result.project.id}`;
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function generateOutreach(p: Proposal) {
     setBusy(p.id);
     try {
@@ -78,12 +92,18 @@ export default function ProposalsPage() {
                 <Section label="Next step" text={p.next_step} />
               </div>
 
-              {p.status !== 'sent' && (
+              {p.status !== 'accepted' && (
                 <div className="mt-4 border-t border-obsidian-border pt-4">
-                  <button className="btn-primary" disabled={busy !== null} onClick={() => generateOutreach(p)}>
-                    {busy === p.id ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                    Generate outreach email
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    {p.status !== 'sent' && <button className="btn-ghost" disabled={busy !== null} onClick={() => generateOutreach(p)}>
+                      {busy === p.id ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                      Generate outreach email
+                    </button>}
+                    <button className="btn-primary" disabled={busy !== null} onClick={() => markAccepted(p)}>
+                      {busy === p.id ? <Loader2 size={14} className="animate-spin" /> : null}
+                      Confirm client acceptance
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

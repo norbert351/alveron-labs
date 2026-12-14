@@ -6,6 +6,8 @@ import clsx from 'clsx';
 import {
   LayoutDashboard,
   Building2,
+  Globe,
+  FolderKanban,
   Search,
   Radar,
   Lightbulb,
@@ -26,6 +28,8 @@ import { clearSession, getSessionUser } from '@/lib/auth';
 const NAV = [
   { href: '/', label: 'Overview', icon: LayoutDashboard },
   { href: '/companies', label: 'Companies', icon: Building2 },
+  { href: '/business-prospects', label: 'Businesses Without Websites', icon: Globe },
+  { href: '/client-projects', label: 'Client Projects', icon: FolderKanban },
   { href: '/research', label: 'Research', icon: Search },
   { href: '/research-runs', label: 'Research Runs', icon: Radar },
   { href: '/opportunities', label: 'Business Opportunities', icon: Lightbulb },

@@ -23,7 +23,7 @@
         "url": "={{ $env.ALVERON_API_BASE }}/api/webhook/research/discover",
         "method": "POST",
         "sendBody": true,
-        "jsonBody": "={{ JSON.stringify({ run_id: $json.body?.run_id || null, country: $json.body?.country, region: $json.body?.region, city: $json.body?.city, industry: $json.body?.industry, language: $json.body?.language, count: $json.body?.count || 20, force: $json.body?.force, wait: true }) }}",
+        "jsonBody": "={{ JSON.stringify({ run_id: $json.body?.run_id || null, country: $json.body?.country, region: $json.body?.region, city: $json.body?.city, industry: $json.body?.industry, language: $json.body?.language, count: $json.body?.count || 20, website_required: $json.body?.website_required !== false, force: $json.body?.force, wait: true }) }}",
         "headerParameters": {
           "parameters": [
             {
