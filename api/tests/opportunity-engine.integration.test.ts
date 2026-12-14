@@ -205,3 +205,8 @@ test('project update timeline validates project existence and message visibility
   const create = await request('/api/client-projects/999999/updates', 'POST', { message: 'Test update', visibility: 'internal' });
   assert.equal(create.status, 404);
 });
+
+test('contact form draft creation requires an existing proposal', async () => {
+  const result = await request('/api/proposals/999999/contact-form-draft', 'POST', {});
+  assert.equal(result.status, 404);
+});
