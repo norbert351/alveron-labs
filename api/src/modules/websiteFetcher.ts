@@ -176,7 +176,7 @@ export function extractPublicContactForms(html: string, pageUrl: string) {
       if (['hidden','submit','button','reset','image'].includes(type)) return;
       const id = String(field.attr('id') || '');
       const name = String(field.attr('name') || id || '').trim() || null;
-      const label = id ? String($('label[for="' + id.replace(/"/g, '') + '"]').first().text() || '').trim() : '';
+      const label = id ? String($('label[for]').filter((_, labelEl) => String($(labelEl).attr('for') || '') === id).first().text() || '').trim() : '';
       const accessibleLabel = label || String(field.attr('aria-label') || field.attr('placeholder') || field.closest('label').text() || '').trim() || null;
       fields.push({ name, label: accessibleLabel, type, required: field.is('[required]') });
     });
