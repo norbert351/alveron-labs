@@ -65,18 +65,54 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.EMAIL_PROVIDER_URL || 'http://127.0.0.1:3199/send' }}",
+        "url": "={{ ($env.ALVERON_API_URL || 'http://host.docker.internal:3100') + '/api/webhook/follow-up-queue' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Key",
+              "value": "={{ $env.ALVERON_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ to: $json.target_company, subject: 'Follow-up: ' + $json.subject, html: $json.body, from: ($env.EMAIL_FROM || 'outreach@alveronlabs.dev') }) }}",
+        "jsonBody": "={{ JSON.stringify({ outreach_id: $('Split Out Items').item.json.outreach_id, step_index: $('Split Out Items').item.json.step_index }) }}",
         "options": {}
       },
       "id": "f4",
-      "name": "Send Follow-up",
+      "name": "Queue Follow-up in Alveron",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.ALVERON_API_URL || 'http://host.docker.internal:3100') + '/api/webhook/outreach/' + $('Split Out Items').item.json.outreach_id + '/send' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Key",
+              "value": "={{ $env.ALVERON_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message_id: $json.message_id }) }}",
+        "options": {}
+      },
+      "id": "f6",
+      "name": "Send Follow-up via Alveron",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
         0
       ]
     },
@@ -95,15 +131,15 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ status: 'sent', provider: $json.provider || 'email-provider', provider_message_id: $json.id || null, attempts: $json.attempts || 0 }) }}",
+        "jsonBody": "={{ JSON.stringify({ status: 'sent', provider: $json.result?.provider || 'alveron-api', provider_message_id: $json.result?.result?.providerMessageId || null, attempts: 1 }) }}",
         "options": {}
       },
       "id": "f5",
-      "name": "Advance Sequence",
+      "name": "Record Follow-up Sent",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        880,
+        1100,
         0
       ]
     }
@@ -135,18 +171,29 @@
       "main": [
         [
           {
-            "node": "Send Follow-up",
+            "node": "Queue Follow-up in Alveron",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Send Follow-up": {
+    "Queue Follow-up in Alveron": {
       "main": [
         [
           {
-            "node": "Advance Sequence",
+            "node": "Send Follow-up via Alveron",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow-up via Alveron": {
+      "main": [
+        [
+          {
+            "node": "Record Follow-up Sent",
             "type": "main",
             "index": 0
           }
