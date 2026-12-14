@@ -1,0 +1,25 @@
+[Unit]
+Description=Alveron Labs Dashboard
+After=network-online.target alveron-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=alveron
+Group=alveron
+WorkingDirectory=/opt/alveron-labs/web
+EnvironmentFile=/etc/alveron/web.env
+Environment=NODE_ENV=production
+Environment=PORT=3101
+ExecStart=/usr/bin/npm run start -- --hostname 127.0.0.1
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGINT
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target
