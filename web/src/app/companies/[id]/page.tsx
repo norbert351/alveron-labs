@@ -57,7 +57,7 @@ export default function CompanyDetailPage() {
     try {
       const result = await api.post<{ candidates: any[] }>(`/api/companies/${id}/contact-enrichment`, {});
       setContactCandidates(result.candidates);
-      setMsg(result.note);
+      setMsg('');
     } catch (e: any) {
       setMsg(e.message || 'Contact enrichment failed');
     } finally {
