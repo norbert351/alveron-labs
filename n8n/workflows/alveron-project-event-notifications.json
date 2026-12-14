@@ -146,7 +146,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ ($env.ALVERON_API_URL || 'http://host.docker.internal:3100') + '/api/webhook/automation-outbox/' + $json.id + '/fail' }}",
+        "url": "={{ ($env.ALVERON_API_URL || 'http://host.docker.internal:3100') + '/api/webhook/automation-outbox/' + $('Split Events').item.json.id + '/fail' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
