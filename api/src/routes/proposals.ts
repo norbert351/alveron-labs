@@ -130,7 +130,11 @@ export function registerProposalRoutes(app: FastifyInstance) {
   app.get('/api/contact-form-drafts', async (req, reply) => {
     const query = req.query as Record<string,string | undefined>;
     const params: unknown[] = [];
-    const where = query.proposal_id ? (params.push(Number(query.proposal_id)), 'WHERE d.proposal_id=$1') : '';
+    const proposalId = query.proposal_id === undefined ? null : Number(query.proposal_id);
+    if (proposalId !== null && (!Number.isSafeInteger(proposalId) || proposalId <= 0)) {
+      return reply.code(400).send({ error: 'Invalid proposal_id' });
+    }
+    const where = proposalId !== null ? (params.push(proposalId), 'WHERE d.proposal_id=$1') : '';
     const result = await pool.query(
       `SELECT d.*,p.opening,c.name AS company_name
        FROM contact_form_drafts d JOIN proposals p ON p.id=d.proposal_id
