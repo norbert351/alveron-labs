@@ -1,0 +1,24 @@
+[Unit]
+Description=Alveron Labs API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=alveron
+Group=alveron
+WorkingDirectory=/opt/alveron-labs/api
+EnvironmentFile=/etc/alveron/api.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/npm run start
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGINT
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

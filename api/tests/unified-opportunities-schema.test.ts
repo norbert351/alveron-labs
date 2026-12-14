@@ -1,8 +1,10 @@
+import { extractPublicEmails } from '../src/modules/websiteFetcher.ts';
+import { auditSiteSnapshot } from '../src/modules/websiteAudit.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { classifyOpportunityType, normalizeHackerNews, normalizeRemotive, normalizeRemoteOk, safeListingUrl, salaryRange } from '../src/opportunities/discovery.ts';
+import { classifyOpportunityType, normalizeArbeitnow, normalizeHackerNews, normalizeJobicy, normalizeRemotive, normalizeRemoteOk, safeListingUrl, salaryRange } from '../src/opportunities/discovery.ts';
 
 const sourceRunMigration = readFileSync(
   new URL('../src/db/migrations/007_opportunity_source_runs.sql', import.meta.url),
@@ -151,6 +153,21 @@ test('Hacker News paid research comments are classified only with paid-study evi
   }, 'paid_research'), null);
 });
 
+test('procurement opportunities have a distinct persisted type and classifier', () => {
+  const procurementMigration = readFileSync(
+    new URL('../src/db/migrations/016_procurement_opportunities.sql', import.meta.url),
+    'utf8'
+  );
+  assert.match(procurementMigration, /'procurement'/);
+  const sample = normalizeArbeitnow({
+    slug: 'rfp-1', title: 'Software RFP', company_name: 'Public Buyer',
+    url: 'https://arbeitnow.com/jobs/rfp-1',
+    description: 'Invitation to bid for software development services.',
+  });
+  assert.ok(sample);
+  assert.equal(classifyOpportunityType({ ...sample, title: 'Request for Proposal: Software Development', description: 'Invitation to bid for IT services.' }), 'procurement');
+});
+
 test('opportunity outcome migration stores a durable human event history', () => {
   const outcomes = readFileSync(
     new URL('../src/db/migrations/008_opportunity_outcomes.sql', import.meta.url),
@@ -162,4 +179,110 @@ test('opportunity outcome migration stores a durable human event history', () =>
     assert.ok(outcomes.includes("'" + event + "'"), 'missing outcome event: ' + event);
   }
   assert.doesNotMatch(outcomes, /\bDROP\s+(TABLE|COLUMN|INDEX)\b/i);
+});
+
+test('Arbeitnow and Jobicy public job feeds normalize and retain source provenance', () => {
+  const arbeitnow = normalizeArbeitnow({
+    slug: 'sample-role-123', title: 'Backend Engineer', company_name: 'Example Co',
+    url: 'https://www.arbeitnow.com/jobs/sample-role-123',
+    description: '<p>Build APIs with Node.js</p>', remote: true,
+    location: 'Worldwide', job_types: ['Full-time'], tags: ['Node.js'],
+    created_at: '2026-12-01T00:00:00.000Z',
+  });
+  assert.ok(arbeitnow);
+  assert.equal(arbeitnow.source, 'Arbeitnow');
+  assert.equal(arbeitnow.isRemote, true);
+  assert.equal(arbeitnow.description, 'Build APIs with Node.js');
+
+  const jobicy = normalizeJobicy({
+    id: 12345, jobTitle: 'Frontend Engineer', companyName: 'Web Co',
+    url: 'https://jobicy.com/jobs/12345',
+    jobDescription: '<p>React and TypeScript</p>', jobGeo: 'Remote',
+    jobType: 'Full-time', pubDate: '2026-12-01T00:00:00.000Z',
+    annualSalaryMin: 70000, annualSalaryMax: 90000, salaryCurrencyCode: 'USD',
+    jobIndustry: ['Technology'],
+  });
+  assert.ok(jobicy);
+  assert.equal(jobicy.source, 'Jobicy');
+  assert.equal(jobicy.salaryMin, 70000);
+  assert.equal(jobicy.salaryMax, 90000);
+  assert.equal(jobicy.currency, 'USD');
+  assert.equal(normalizeJobicy({ id: 1, jobTitle: 'Unsafe', url: 'https://evil.example/jobs/1' }), null);
+});
+
+test('website audit, service catalogue and contact enrichment migrations are additive', () => {
+  const auditMigration = readFileSync(new URL('../src/db/migrations/015_website_audits_service_catalog.sql', import.meta.url), 'utf8');
+  const proposalMigration = readFileSync(new URL('../src/db/migrations/017_service_specific_proposals.sql', import.meta.url), 'utf8');
+  const contactsMigration = readFileSync(new URL('../src/db/migrations/018_public_contact_candidates.sql', import.meta.url), 'utf8');
+  assert.match(auditMigration, /CREATE TABLE IF NOT EXISTS website_audit_reports/i);
+  assert.match(auditMigration, /ON CONFLICT \(code\) DO UPDATE/i);
+  for (const code of ['website_development','ecommerce','website_redesign','seo_improvement','api_integration','ai_automation','crm_system','business_dashboard','mobile_app','maintenance_support']) {
+    assert.ok(auditMigration.includes("'" + code + "'"), 'missing service: ' + code);
+  }
+  assert.match(proposalMigration, /scope_summary/);
+  assert.match(proposalMigration, /deliverables JSONB/);
+  assert.match(contactsMigration, /CREATE TABLE IF NOT EXISTS company_contact_candidates/i);
+  assert.match(contactsMigration, /UNIQUE \(company_id,email,source_url\)/i);
+  for (const migration of [auditMigration,proposalMigration,contactsMigration]) {
+    assert.doesNotMatch(migration, /\bDROP\s+(TABLE|COLUMN|INDEX)\b/i);
+  }
+});
+
+test('client project update migration keeps an append-only project timeline', () => {
+  const migration = readFileSync(new URL('../src/db/migrations/019_client_project_updates.sql', import.meta.url), 'utf8');
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS client_project_updates/i);
+  assert.match(migration, /visibility IN \('internal','client'\)/i);
+  assert.match(migration, /update_type IN \('note','status','milestone','handover'\)/i);
+  assert.doesNotMatch(migration, /\bDROP\s+(TABLE|COLUMN|INDEX)\b/i);
+  const routes = readFileSync(new URL('../src/routes/clientProjects.ts', import.meta.url), 'utf8');
+  assert.match(routes, /app\.get\('\/api\/client-projects\/:id\/updates'/);
+  assert.match(routes, /app\.post\('\/api\/client-projects\/:id\/updates'/);
+});
+
+test('public email extraction keeps source evidence and filters placeholder domains', () => {
+  const candidates = extractPublicEmails(
+    '<html><body><a href="mailto:hello@realbusiness.com">Email us</a><p>For support contact support@realbusiness.com or test@example.com</p></body></html>',
+    'https://realbusiness.com/contact'
+  );
+  assert.equal(candidates.length, 2);
+  assert.equal(candidates.find((item) => item.email === 'hello@realbusiness.com')?.method, 'mailto');
+  assert.equal(candidates.find((item) => item.email === 'hello@realbusiness.com')?.confidence, 0.95);
+  assert.equal(candidates.find((item) => item.email === 'support@realbusiness.com')?.method, 'visible_text');
+  assert.ok(candidates.every((item) => item.sourceUrl === 'https://realbusiness.com/contact'));
+  assert.ok(candidates.every((item) => !item.email.includes('example.com')));
+});
+
+test('static website audit reports only observed HTML signals and explicit test limits', () => {
+  const audit = auditSiteSnapshot({
+    url: 'https://example.com/',
+    title: '',
+    metaDescription: '',
+    h1s: [],
+    navLinks: [],
+    text: 'Example business website',
+    links: [],
+    tech: [],
+    pageCount: 1,
+    auditSignals: {
+      hasViewportMeta: false,
+      canonicalUrl: null,
+      robotsMeta: null,
+      hasOpenGraphTitle: false,
+      hasOpenGraphDescription: false,
+      formsCount: 0,
+      formFieldsCount: 0,
+      unlabeledFormFieldsCount: 0,
+      imagesCount: 2,
+      imagesMissingAltCount: 1,
+      buttonsCount: 0,
+      internalLinksCount: 0,
+      externalLinksCount: 0,
+      scriptCount: 2,
+    },
+  });
+  assert.ok(audit.score < 100);
+  assert.ok(audit.findings.some((item) => item.title === 'Homepage title is missing'));
+  assert.ok(audit.findings.some((item) => item.title === 'Some homepage images lack alternative text'));
+  assert.ok(audit.checks.some((item) => item.key === 'performance' && item.status === 'not_tested'));
+  assert.ok(audit.limitations.some((item) => /Core Web Vitals/i.test(item)));
 });

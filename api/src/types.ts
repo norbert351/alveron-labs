@@ -1,7 +1,7 @@
 export interface CompanyRow {
   id: number;
   name: string;
-  website: string;
+  website: string | null;
   notes: string;
   industry: string | null;
   products_services: string | null;
@@ -56,6 +56,23 @@ export interface SiteSnapshot {
   links: string[];
   tech: string[];
   pageCount: number;
+  publicEmails?: Array<{ email: string; sourceUrl: string; evidence: string; confidence: number; method: 'mailto' | 'visible_text' }>;
+  auditSignals?: {
+    hasViewportMeta: boolean;
+    canonicalUrl: string | null;
+    robotsMeta: string | null;
+    hasOpenGraphTitle: boolean;
+    hasOpenGraphDescription: boolean;
+    formsCount: number;
+    formFieldsCount: number;
+    unlabeledFormFieldsCount: number;
+    imagesCount: number;
+    imagesMissingAltCount: number;
+    buttonsCount: number;
+    internalLinksCount: number;
+    externalLinksCount: number;
+    scriptCount: number;
+  };
 }
 
 export interface ResearchResult {

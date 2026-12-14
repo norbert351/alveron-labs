@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowUpRight, RefreshCw, Search, SlidersHorizontal, Target } from 'lucide-react';
 import { api } from '@/lib/api';
 
-type OpportunityType = 'remote_job' | 'paid_task' | 'agency_contract' | 'business_lead' | 'paid_research' | 'technical_content';
+type OpportunityType = 'remote_job' | 'paid_task' | 'agency_contract' | 'business_lead' | 'paid_research' | 'technical_content' | 'procurement';
 type OpportunityStatus = 'discovered' | 'reviewing' | 'qualified' | 'approved' | 'rejected' | 'applied' | 'closed' | 'expired';
 interface DiscoveryRun { id: number; source_name: string; opportunity_type: string; status: string; discovered_count: number; new_count: number; duplicate_count: number; error: string | null; created_at: string; completed_at: string | null; }
 
@@ -43,6 +43,7 @@ const TYPES: { value: OpportunityType | ''; label: string }[] = [
   { value: 'business_lead', label: 'Business leads' },
   { value: 'paid_research', label: 'Paid research' },
   { value: 'technical_content', label: 'Technical content' },
+  { value: 'procurement', label: 'Tenders and procurement' },
 ];
 const STATUSES: OpportunityStatus[] = ['discovered', 'reviewing', 'qualified', 'approved', 'rejected', 'applied', 'closed', 'expired'];
 

@@ -115,6 +115,37 @@ function extractText($: cheerio.CheerioAPI, html: string): string {
   return text.slice(0, config.fetcher.maxContentChars);
 }
 
+export function extractPublicEmails(html: string, sourceUrl: string) {
+  const $ = cheerio.load(html);
+  const candidates = new Map<string, { email: string; sourceUrl: string; evidence: string; confidence: number; method: 'mailto' | 'visible_text' }>();
+  const add = (raw: string, evidence: string, confidence: number, method: 'mailto' | 'visible_text') => {
+    const email = raw.trim().replace(/^mailto:/i, '').split('?')[0].toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
+    const domain = email.split('@')[1] || '';
+    if (['example.com','example.org','example.net','domain.com','yourdomain.com','localhost'].includes(domain) ||
+        domain.endsWith('.example') || domain.endsWith('.test') || domain.endsWith('.invalid')) return;
+    const current = candidates.get(email);
+    if (!current || confidence > current.confidence) {
+      candidates.set(email, { email, sourceUrl, evidence: evidence.slice(0, 500), confidence, method });
+    }
+  };
+  $('a[href^="mailto:"]').each((_, el) => {
+    const href = String($(el).attr('href') || '').slice(7);
+    add(href, 'Email address was exposed in a mailto link on the public page.', 0.95, 'mailto');
+  });
+  const visibleBody = $('body').clone();
+  visibleBody.find('script,style,noscript,svg').remove();
+  const visibleText = visibleBody.text().replace(/\s+/g, ' ');
+  const pattern = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+  for (const match of visibleText.matchAll(pattern)) {
+    const email = match[0];
+    const start = Math.max(0, (match.index || 0) - 90);
+    const end = Math.min(visibleText.length, (match.index || 0) + email.length + 90);
+    add(email, 'Visible page text: ' + visibleText.slice(start, end).trim(), 0.75, 'visible_text');
+  }
+  return [...candidates.values()].slice(0, 30);
+}
+
 export async function fetchSite(rawUrl: string): Promise<SiteSnapshot> {
   const url = normalizeUrl(rawUrl);
   const { html, finalUrl } = await fetchWithTimeout(url);
@@ -183,9 +214,50 @@ export async function fetchSite(rawUrl: string): Promise<SiteSnapshot> {
     .slice(0, config.fetcher.maxContentChars);
 
   const tech = detectTech(html, combinedText);
+  const originUrl = new URL(finalUrl).origin;
+  const labelTargets = new Set<string>($('label[for]').map((_, el) => String($(el).attr('for') || '')).get());
+  let unlabeledFormFieldsCount = 0;
+  $('form input, form textarea, form select').each((_, el) => {
+    const field = $(el);
+    const id = String(field.attr('id') || '');
+    const hasLabel = Boolean((id && labelTargets.has(id)) || field.closest('label').length ||
+      field.attr('aria-label') || field.attr('aria-labelledby'));
+    if (!hasLabel && !['hidden', 'submit', 'button', 'reset'].includes(String(field.attr('type') || '').toLowerCase())) {
+      unlabeledFormFieldsCount++;
+    }
+  });
+  let internalLinksCount = 0;
+  let externalLinksCount = 0;
+  for (const link of allLinks) {
+    try {
+      const target = new URL(link, finalUrl);
+      if (target.origin === originUrl) internalLinksCount++;
+      else if (['http:', 'https:'].includes(target.protocol)) externalLinksCount++;
+    } catch { /* Invalid links are excluded from counts. */ }
+  }
+  const publicEmails = extractPublicEmails(html, finalUrl);
+
+  const auditSignals = {
+    hasViewportMeta: Boolean($('meta[name="viewport"]').attr('content')),
+    canonicalUrl: $('link[rel="canonical"]').attr('href') || null,
+    robotsMeta: $('meta[name="robots"]').attr('content') || null,
+    hasOpenGraphTitle: Boolean($('meta[property="og:title"]').attr('content')),
+    hasOpenGraphDescription: Boolean($('meta[property="og:description"]').attr('content')),
+    formsCount: $('form').length,
+    formFieldsCount: $('form input, form textarea, form select').length,
+    unlabeledFormFieldsCount,
+    imagesCount: $('img').length,
+    imagesMissingAltCount: $('img').filter((_, el) => !String($(el).attr('alt') || '').trim()).length,
+    buttonsCount: $('button, input[type="submit"], [role="button"]').length,
+    internalLinksCount,
+    externalLinksCount,
+    scriptCount: $('script[src]').length,
+  };
 
   return {
     url: finalUrl,
+    publicEmails,
+    auditSignals,
     title,
     metaDescription,
     h1s,

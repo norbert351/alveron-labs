@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import { orm } from '../db/drizzle.ts';
 import { opportunityProfiles } from '../db/drizzle-schema.ts';
 
-const TYPES = new Set(['remote_job', 'paid_task', 'agency_contract', 'business_lead', 'paid_research', 'technical_content']);
+const TYPES = new Set(['remote_job', 'paid_task', 'agency_contract', 'business_lead', 'paid_research', 'technical_content', 'procurement']);
 const STATUSES = new Set(['discovered', 'reviewing', 'qualified', 'approved', 'rejected', 'applied', 'closed', 'expired']);
 const VERIFICATION = new Set(['unverified', 'partial', 'verified']);
 const OUTCOME_TYPES = new Set(['reviewed', 'approved', 'rejected', 'applied', 'response_received', 'interview', 'offer', 'won', 'lost', 'no_response', 'follow_up', 'closed']);

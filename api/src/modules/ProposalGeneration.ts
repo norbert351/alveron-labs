@@ -7,6 +7,12 @@ export interface Proposal {
   suggested_solution: string;
   expected_benefit: string;
   next_step: string;
+  scope_summary: string;
+  deliverables: string[];
+  assumptions: string[];
+  exclusions: string[];
+  pricing_guidance: string;
+  timeline_guidance: string;
 }
 
 const SYSTEM = `You are a senior business development consultant writing a personalized proposal for Alveron Labs, an AI Product and Automation Studio.
@@ -20,7 +26,10 @@ Rules:
 - suggested_solution: the concrete solution proposed.
 - expected_benefit: operational benefit only (time saved, faster response, fewer manual steps).
 - next_step: a small concrete step, like a 30 minute call or a quick demo.
-- Return STRICT JSON with keys: opening, observed_opportunity, evidence, suggested_solution, expected_benefit, next_step.`;
+- Return STRICT JSON with keys: opening, observed_opportunity, evidence, suggested_solution, expected_benefit, next_step, scope_summary, deliverables, assumptions, exclusions, pricing_guidance, timeline_guidance.
+- Use only capabilities and deliverables listed in the supplied service catalogue context. Do not add services Alveron has not confirmed.
+- Deliverables, assumptions and exclusions must be arrays of short strings. If there is not enough evidence, say what must be confirmed.
+- Never invent a fixed price, guaranteed timeline, customer result or ROI. Pricing and timing are guidance only until scope is agreed.`;
 
 export async function generateProposal(input: {
   companyName: string;
@@ -32,12 +41,14 @@ export async function generateProposal(input: {
   solution: string;
   expected_benefit: string;
   service: string;
+  serviceContext?: { description?: string; capabilities?: string[]; deliverables?: string[]; requirements?: string[]; pricingGuidance?: string | null; typicalDeliveryDays?: number | null };
 }): Promise<Proposal> {
   const user = [
     `Company: ${input.companyName}`,
     `Website: ${input.website || 'No website URL was returned by the discovery provider. This is unverified.'}`,
     `Industry: ${input.industry || 'unknown'}`,
     `Recommended Alveron service: ${input.service}`,
+    `Service catalogue context: ${JSON.stringify(input.serviceContext || {})}`,
     ``,
     `Detected problem: ${input.problem}`,
     `Evidence: ${input.evidence}`,
@@ -54,5 +65,11 @@ export async function generateProposal(input: {
     suggested_solution: String(result.suggested_solution || '').trim(),
     expected_benefit: String(result.expected_benefit || '').trim(),
     next_step: String(result.next_step || '').trim(),
+    scope_summary: String(result.scope_summary || result.suggested_solution || '').trim(),
+    deliverables: input.serviceContext?.deliverables?.slice(0, 12) || (Array.isArray(result.deliverables) ? result.deliverables.map(String).slice(0, 12) : []),
+    assumptions: Array.isArray(result.assumptions) ? result.assumptions.map(String).slice(0, 12) : [],
+    exclusions: Array.isArray(result.exclusions) ? result.exclusions.map(String).slice(0, 12) : [],
+    pricing_guidance: String(input.serviceContext?.pricingGuidance || 'Prepare a quote after discovery and written scope confirmation.').trim(),
+    timeline_guidance: input.serviceContext?.typicalDeliveryDays ? 'A preliminary planning reference is ' + input.serviceContext.typicalDeliveryDays + ' days. Confirm the actual schedule after scope, dependencies and review time are agreed.' : 'Confirm a delivery schedule after requirements, dependencies and review time are agreed.',
   };
 }

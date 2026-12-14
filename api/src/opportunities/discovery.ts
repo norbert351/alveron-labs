@@ -1,4 +1,5 @@
 import { pool } from '../db.ts';
+import { assertSafeUrl } from '../ssrf.ts';
 
 type ProviderJob = {
   id: string;
@@ -15,9 +16,9 @@ type ProviderJob = {
   deadline: string | null;
   publishedAt: string | null;
   tags: string[];
-  source: 'RemoteOK' | 'Remotive' | 'Hacker News';
+  source: string;
   isRemote: boolean;
-  forcedType?: 'remote_job' | 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content';
+  forcedType?: 'remote_job' | 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content' | 'procurement';
   sourceEvidence?: Array<{ url: string; text: string; type: string }>;
 };
 
@@ -70,11 +71,12 @@ export function salaryRange(value: unknown): { min: number | null; max: number |
   return { min: numbers.length ? Math.min(...numbers) : null, max: numbers.length ? Math.max(...numbers) : null, currency };
 }
 
-export function classifyOpportunityType(job: ProviderJob): 'remote_job' | 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content' {
+export function classifyOpportunityType(job: ProviderJob): 'remote_job' | 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content' | 'procurement' {
   if (job.forcedType) return job.forcedType;
   const title = job.title.toLowerCase();
   const body = (job.description || '').slice(0, 3000).toLowerCase();
   const combined = title + ' ' + body;
+  if (/request for proposal|\brfp\b|tender notice|procurement opportunity|invitation to bid|expression of interest|it services tender/.test(combined)) return 'procurement';
   if (/paid research participant|research participant|paid study participant|user research participant/.test(combined)) return 'paid_research';
   if (/technical writer|developer writer|documentation writer|technical content|developer content writer/.test(title)) return 'technical_content';
   if (/white.?label|agency subcontract|subcontractor|agency partner/.test(combined)) return 'agency_contract';
@@ -119,6 +121,41 @@ export function normalizeRemotive(raw: any): ProviderJob | null {
   };
 }
 
+
+export function normalizeArbeitnow(raw: any): ProviderJob | null {
+  const url = safeListingUrl(raw?.url, 'arbeitnow.com');
+  const id = raw?.slug == null ? null : String(raw.slug);
+  const title = text(raw?.title, 300);
+  if (!url || !id || !title) return null;
+  return {
+    id, title, company: text(raw?.company_name, 240), url,
+    description: text(raw?.description), location: text(raw?.location, 240),
+    employmentType: text(Array.isArray(raw?.job_types) ? raw.job_types.join(', ') : raw?.job_types, 80),
+    salary: null, salaryMin: null, salaryMax: null, currency: null,
+    deadline: null, publishedAt: text(raw?.created_at, 80),
+    tags: tags(raw?.tags), source: 'Arbeitnow', isRemote: raw?.remote === true,
+  };
+}
+
+export function normalizeJobicy(raw: any): ProviderJob | null {
+  const url = safeListingUrl(raw?.url, 'jobicy.com');
+  const id = raw?.id == null ? null : String(raw.id);
+  const title = text(raw?.jobTitle, 300);
+  if (!url || !id || !title) return null;
+  const salaryMin = Number(raw?.annualSalaryMin);
+  const salaryMax = Number(raw?.annualSalaryMax);
+  const hasSalary = Number.isFinite(salaryMin) && salaryMin > 0 || Number.isFinite(salaryMax) && salaryMax > 0;
+  return {
+    id, title, company: text(raw?.companyName, 240), url,
+    description: text(raw?.jobDescription), location: text(raw?.jobGeo, 240),
+    employmentType: text(raw?.jobType, 80), salary: null,
+    salaryMin: hasSalary && Number.isFinite(salaryMin) && salaryMin > 0 ? salaryMin : null,
+    salaryMax: hasSalary && Number.isFinite(salaryMax) && salaryMax > 0 ? salaryMax : null,
+    currency: hasSalary ? text(raw?.salaryCurrencyCode, 12)?.toUpperCase() || null : null,
+    deadline: null, publishedAt: text(raw?.pubDate, 80),
+    tags: tags(raw?.jobIndustry), source: 'Jobicy', isRemote: true,
+  };
+}
 
 const HN_SKILLS = [
   'TypeScript', 'JavaScript', 'React', 'Next.js', 'Node.js', 'Python',
@@ -176,6 +213,44 @@ async function getJson(url: string, userAgent: string): Promise<any> {
   return response.json();
 }
 
+async function discoverSearchEngineJobs(query: string, opportunityType: 'remote_job' | 'paid_task' | 'agency_contract' | 'procurement'): Promise<ProviderJob[]> {
+  const rawBase = process.env.ALVERON_SEARXNG_URL?.trim();
+  if (!rawBase) return [];
+  const base = new URL(rawBase);
+  if (!['http:', 'https:'].includes(base.protocol)) throw new Error('SearXNG URL must use HTTP or HTTPS');
+  const search = new URL('/search', base);
+  search.searchParams.set('q', query);
+  search.searchParams.set('format', 'json');
+  search.searchParams.set('language', 'en');
+  const data = await getJson(search.toString(), 'AlveronLabsOpportunityResearch/1.0 (+https://github.com/norbert351/alveron-labs)');
+  const results = Array.isArray(data?.results) ? data.results.slice(0, 40) : [];
+  const jobs: ProviderJob[] = [];
+  for (const item of results) {
+    const title = text(item?.title, 300);
+    const description = text(item?.content, 6000);
+    const rawUrl = typeof item?.url === 'string' ? item.url : '';
+    if (!title || !rawUrl || !/\b(job|hiring|contract|freelance|developer|engineer|writer|project|consultant|tender|request for proposal|rfp)\b/i.test(title + ' ' + (description || ''))) continue;
+    let url: string;
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password) continue;
+      await assertSafeUrl(parsed.toString());
+      url = parsed.toString();
+    } catch { continue; }
+    jobs.push({
+      id: url, title, company: null, url, description,
+      location: null, employmentType: null, salary: null,
+      salaryMin: null, salaryMax: null, currency: null, deadline: null,
+      publishedAt: text(item?.publishedDate, 80),
+      tags: tags(item?.category ? [item.category] : []), source: 'SearXNG',
+      isRemote: /\b(remote|worldwide|anywhere)\b/i.test(title + ' ' + (description || '')),
+      forcedType: opportunityType,
+      sourceEvidence: [{ url, text: 'Public search result returned for query: ' + query + '. Snippet: ' + (description || title), type: 'public_search_snippet' }],
+    });
+  }
+  return jobs;
+}
+
 async function recentRun(source: string): Promise<boolean> {
   const result = await pool.query(
     `SELECT created_at FROM opportunity_source_runs
@@ -190,7 +265,7 @@ async function recentRun(source: string): Promise<boolean> {
 async function ingestProvider(
   source: ProviderJob['source'],
   fetchJobs: () => Promise<ProviderJob[]>,
-  opportunityType: 'remote_job' | 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content' = 'remote_job',
+  opportunityType: 'remote_job' | 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content' | 'procurement' = 'remote_job',
   sourceName: string = source,
   query: Record<string, unknown> = {}
 ): Promise<ProviderResult> {
@@ -324,6 +399,28 @@ export async function runOpportunityDiscovery() {
     const jobs = data.jobs as unknown[];
     return jobs.map((raw) => normalizeRemotive(raw)).filter((job): job is ProviderJob => Boolean(job));
   }));
+  results.push(await ingestProvider('Arbeitnow', async () => {
+    const data = await getJson('https://www.arbeitnow.com/api/job-board-api', 'AlveronLabsOpportunityResearch/1.0 (+https://github.com/norbert351/alveron-labs)');
+    if (!Array.isArray(data?.data)) throw new Error('Unexpected Arbeitnow response');
+    return data.data.map(normalizeArbeitnow).filter((job: ProviderJob | null): job is ProviderJob => Boolean(job));
+  }, 'remote_job', 'Arbeitnow', { limit: 100 }));
+
+  results.push(await ingestProvider('Jobicy', async () => {
+    const data = await getJson('https://jobicy.com/api/v2/remote-jobs?count=50', 'AlveronLabsOpportunityResearch/1.0 (+https://github.com/norbert351/alveron-labs)');
+    if (!Array.isArray(data?.jobs)) throw new Error('Unexpected Jobicy response');
+    return data.jobs.map(normalizeJobicy).filter((job: ProviderJob | null): job is ProviderJob => Boolean(job));
+  }, 'remote_job', 'Jobicy', { count: 50 }));
+
+  const searchQueries: Array<{ type: 'remote_job' | 'paid_task' | 'agency_contract' | 'procurement'; name: string; query: string }> = [
+    { type: 'paid_task', name: 'SearXNG / freelance and contract work', query: '(site:upwork.com/freelance-jobs OR site:contra.com OR site:freelancer.com/projects) (developer OR designer OR automation) (contract OR project OR freelance)' },
+    { type: 'remote_job', name: 'SearXNG / public remote job listings', query: '(site:wellfound.com/jobs OR site:otta.com/jobs OR site:workable.com) (remote OR worldwide) (developer OR engineer OR product)' },
+    { type: 'agency_contract', name: 'SearXNG / agency partnerships', query: '(agency subcontract OR white label development OR implementation partner) (contract OR paid OR project)' },
+    { type: 'procurement', name: 'SearXNG / public tenders and RFPs', query: '(software development OR website development OR IT services OR automation) (tender OR procurement OR RFP OR request for proposal OR invitation to bid) (Nigeria OR Africa OR global)' },
+  ];
+  for (const item of searchQueries) {
+    results.push(await ingestProvider('SearXNG', () => discoverSearchEngineJobs(item.query, item.type), item.type, item.name, { query: item.query, provider: 'self_hosted_searxng' }));
+  }
+
   const hnSince = Math.floor((Date.now() - 45 * 24 * 60 * 60 * 1000) / 1000);
   const hnQueries: Array<{ type: 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content'; query: string }> = [
     { type: 'paid_task', query: 'freelance developer contract' },

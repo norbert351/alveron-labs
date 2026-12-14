@@ -90,6 +90,12 @@ export default function ProposalsPage() {
                 <Section label="Suggested solution" text={p.suggested_solution} accent />
                 <Section label="Expected benefit" text={p.expected_benefit} />
                 <Section label="Next step" text={p.next_step} />
+                <Section label="Scope summary" text={p.scope_summary || ''} accent />
+                <ArraySection label="Deliverables" items={p.deliverables || []} />
+                <ArraySection label="Assumptions to confirm" items={p.assumptions || []} />
+                <ArraySection label="Out of scope" items={p.exclusions || []} />
+                <Section label="Pricing guidance" text={p.pricing_guidance || ''} />
+                <Section label="Timeline guidance" text={p.timeline_guidance || ''} />
               </div>
 
               {p.status !== 'accepted' && (
@@ -120,6 +126,19 @@ function Section({ label, text, accent }: { label: string; text: string; accent?
     <div>
       <div className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">{label}</div>
       <p className={`mt-0.5 text-sm leading-relaxed ${accent ? 'text-electric-bright' : 'text-ink-soft'}`}>{text}</p>
+    </div>
+  );
+}
+
+
+function ArraySection({ label, items }: { label: string; items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <div>
+      <div className="text-[10px] font-medium uppercase tracking-wider text-ink-muted">{label}</div>
+      <ul className="mt-1 space-y-1 text-sm text-ink-soft">
+        {items.map((item, index) => <li key={index}>• {item}</li>)}
+      </ul>
     </div>
   );
 }

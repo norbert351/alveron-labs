@@ -173,3 +173,35 @@ test('public contact verification rejects invalid or unsupported contact claims'
   });
   assert.equal(missingConfirmation.status, 400);
 });
+
+test('service catalogue is seeded with scoped services and delivery guidance', async () => {
+  const result = await request('/api/services');
+  assert.equal(result.status, 200);
+  assert.ok(Array.isArray(result.body.services));
+  assert.ok(result.body.services.length >= 8);
+  const automation = result.body.services.find((service: any) => service.code === 'ai_automation');
+  assert.ok(automation);
+  assert.ok(Array.isArray(automation.capabilities));
+  assert.ok(Array.isArray(automation.deliverables));
+  assert.match(automation.pricing_guidance, /Quote after/i);
+});
+
+test('website audit endpoint refuses unverified or missing website URLs', async () => {
+  const result = await request('/api/companies/999999/website-audit', 'POST', {});
+  assert.equal(result.status, 404);
+});
+
+test('public contact enrichment only returns candidates for existing companies', async () => {
+  const result = await request('/api/companies/999999/contact-enrichment', 'POST', {});
+  assert.equal(result.status, 404);
+  const candidates = await request('/api/companies/999999/contact-candidates');
+  assert.equal(candidates.status, 200);
+  assert.ok(Array.isArray(candidates.body.candidates));
+});
+
+test('project update timeline validates project existence and message visibility', async () => {
+  const missing = await request('/api/client-projects/999999/updates');
+  assert.equal(missing.status, 404);
+  const create = await request('/api/client-projects/999999/updates', 'POST', { message: 'Test update', visibility: 'internal' });
+  assert.equal(create.status, 404);
+});
