@@ -106,7 +106,7 @@ export function registerUnifiedOpportunityRoutes(app: FastifyInstance) {
       if ([404,410].includes(statusCode)) {
         const updated = await pool.query(
           `UPDATE opportunity_records SET status='expired',source_checked_at=now(),
-            source_http_status=$2,source_check_error=NULL,expiry_reason='Source returned HTTP ' || $2,updated_at=now()
+            source_http_status=$2,source_check_error=NULL,expiry_reason='Source returned HTTP ' || $2::text,updated_at=now()
            WHERE id=$1 RETURNING id,status,source_checked_at,source_http_status,expiry_reason`,
           [id,statusCode]
         );
