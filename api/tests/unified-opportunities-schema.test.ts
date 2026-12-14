@@ -228,6 +228,19 @@ test('website audit, service catalogue and contact enrichment migrations are add
   }
 });
 
+test('automation outbox supports leased retries and project creation events', () => {
+  const migration = readFileSync(new URL('../src/db/migrations/021_automation_outbox.sql', import.meta.url), 'utf8');
+  const webhooks = readFileSync(new URL('../src/routes/webhooks.ts', import.meta.url), 'utf8');
+  const proposals = readFileSync(new URL('../src/routes/proposals.ts', import.meta.url), 'utf8');
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS automation_outbox/i);
+  assert.match(migration, /'dead_letter'/);
+  assert.match(webhooks, /FOR UPDATE SKIP LOCKED/);
+  assert.match(webhooks, /automation-outbox\/:id\/ack/);
+  assert.match(webhooks, /automation-outbox\/:id\/fail/);
+  assert.match(proposals, /client_project\.created:/);
+  assert.match(proposals, /ON CONFLICT \(event_key\) DO NOTHING/);
+});
+
 test('contact form drafts are stored as manual-only records', () => {
   const migration = readFileSync(new URL('../src/db/migrations/020_contact_form_drafts.sql', import.meta.url), 'utf8');
   assert.match(migration, /CREATE TABLE IF NOT EXISTS contact_form_drafts/i);
