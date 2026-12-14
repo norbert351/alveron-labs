@@ -109,7 +109,7 @@ export function registerEmailAccountRoutes(app: FastifyInstance) {
       reply.send({ ok: true, status: result.status, result: result.result });
     } catch (err: any) {
       if (err instanceof SafetyGateError) {
-        return reply.code(err.code === 'outreach_paused' ? 423 : 429).send({ error: err.message, code: err.code });
+        return reply.code(err.code === 'outreach_paused' ? 423 : err.code === 'recipient_not_verified' ? 409 : 429).send({ error: err.message, code: err.code });
       }
       reply.code(502).send({ error: err.message });
     }
