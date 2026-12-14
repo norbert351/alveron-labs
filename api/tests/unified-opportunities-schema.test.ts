@@ -228,6 +228,12 @@ test('website audit, service catalogue and contact enrichment migrations are add
   }
 });
 
+test('initial outreach approval checks recipient verification before queueing', () => {
+  const routes = readFileSync(new URL('../src/routes/outreach.ts', import.meta.url), 'utf8');
+  assert.match(routes, /public_contact_email_verified/);
+  assert.match(routes, /Verify a public company contact email with source evidence before approving outreach/);
+});
+
 test('automation outbox supports leased retries and project creation events', () => {
   const migration = readFileSync(new URL('../src/db/migrations/021_automation_outbox.sql', import.meta.url), 'utf8');
   const webhooks = readFileSync(new URL('../src/routes/webhooks.ts', import.meta.url), 'utf8');
