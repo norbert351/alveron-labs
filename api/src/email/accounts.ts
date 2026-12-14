@@ -230,13 +230,23 @@ export async function sendOutreachMessage(outreachId: number, messageId: number)
   }
 
   const msgRes = await pool.query(
-    `SELECT m.*, o.subject AS o_subject, o.body AS o_body, o.target_company, o.company_id, o.email_version
+    `SELECT m.*, COALESCE(m.subject, o.subject) AS o_subject, COALESCE(m.body, o.body) AS o_body,
+            o.target_company, o.company_id, o.email_version,
+            c.public_contact_email, c.public_contact_email_verified
      FROM outreach_messages m JOIN outreach o ON o.id = m.outreach_id
+     JOIN companies c ON c.id = o.company_id
      WHERE m.id = $1 AND m.outreach_id = $2`,
     [messageId, outreachId]
   );
   if (msgRes.rowCount === 0) throw new Error('Message not found');
   const msg = msgRes.rows[0];
+  const recipient = String(msg.public_contact_email || '').trim().toLowerCase();
+  if (!msg.public_contact_email_verified || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)) {
+    throw new SafetyGateError(
+      'recipient_not_verified',
+      'A verified public contact email is required before Alveron can send this message. Add the address and its public source evidence on the company record.'
+    );
+  }
 
   const account = await defaultAccountFor('outreach');
   if (!account) {
@@ -276,7 +286,7 @@ export async function sendOutreachMessage(outreachId: number, messageId: number)
 
   const provider = getProvider(account.provider);
   const sendMessage: SendMessage = {
-    to: msg.target_company, // placeholder recipient until a real contact email is captured
+    to: recipient,
     subject: msg.o_subject,
     html: msg.o_body,
     threadId: threadId ?? undefined,
