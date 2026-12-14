@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { pool } from '../db.ts';
+import { pool, logActivity } from '../db.ts';
 import { listOpportunitySourceRuns, runOpportunityDiscovery } from '../opportunities/discovery.ts';
 import { eq } from 'drizzle-orm';
 import { orm } from '../db/drizzle.ts';
