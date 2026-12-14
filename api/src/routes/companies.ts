@@ -90,6 +90,39 @@ export function registerCompanyRoutes(app: FastifyInstance) {
     return reply.code(400).send({ error: 'status must be found or verified_absent' });
   });
 
+  app.patch('/api/companies/:id/contact', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    const body: any = req.body || {};
+    const email = String(body.email || '').trim().toLowerCase();
+    const sourceUrl = String(body.source_url || '').trim();
+    const evidenceNote = String(body.evidence_note || '').trim();
+    if (!Number.isSafeInteger(id) || id <= 0) return reply.code(400).send({ error: 'Invalid company id' });
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return reply.code(400).send({ error: 'A valid contact email is required' });
+    if (!sourceUrl || !evidenceNote || body.confirm !== true) {
+      return reply.code(400).send({ error: 'Confirm the contact and provide its public source URL and verification note' });
+    }
+    try { await assertSafeUrl(sourceUrl); } catch (e: any) { return reply.code(400).send({ error: e.message }); }
+    const evidence = {
+      type: 'public_contact_email',
+      email,
+      source_url: sourceUrl,
+      note: evidenceNote.slice(0, 1000),
+      verified_by: 'dashboard',
+      verified_at: new Date().toISOString(),
+    };
+    const result = await pool.query(
+      `UPDATE companies SET public_contact_email=$2, public_contact_email_verified=true,
+         public_contact_email_verified_at=now(), contact_evidence=COALESCE(contact_evidence,'[]'::jsonb) || $3::jsonb,
+         updated_at=now()
+       WHERE id=$1 RETURNING id,name,public_contact_email,public_contact_email_verified,public_contact_email_verified_at,contact_evidence`,
+      [id, email, JSON.stringify([evidence])]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: 'Company not found' });
+    await logActivity({ actor: 'dashboard', action: 'public_contact_email_verified', entityType: 'company', entityId: id,
+      detail: { email, source_url: sourceUrl } });
+    return reply.send({ company: result.rows[0] });
+  });
+
   app.get('/api/companies/without-website', async (req, reply) => {
     const query = req.query as Record<string, string | undefined>;
     const limit = Math.min(200, Math.max(1, Number(query.limit) || 100));
