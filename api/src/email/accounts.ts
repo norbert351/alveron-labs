@@ -222,6 +222,41 @@ export async function recordDailySend(accountId: number): Promise<void> {
   );
 }
 
+async function ensureFollowUpSequence(outreachId: number): Promise<void> {
+  const existing = await pool.query('SELECT id FROM follow_up_sequences WHERE outreach_id=$1 LIMIT 1', [outreachId]);
+  if (existing.rowCount) return;
+  const cfg = (await getSetting('follow_up')) || { enabled: true, days: [0, 4, 9], max_follow_ups: 2 };
+  const days: number[] = Array.isArray(cfg.days) ? cfg.days.map(Number).filter(Number.isFinite) : [0, 4, 9];
+  const maxFollowUps = Math.max(0, Number(cfg.max_follow_ups ?? Math.max(0, days.length - 1)));
+  const selectedDays = days.slice(0, maxFollowUps + 1);
+  const steps = selectedDays.map((day, index) => ({ step: index, day, status: index === 0 ? 'sent' : 'pending' }));
+  await pool.query(
+    `INSERT INTO follow_up_sequences (outreach_id,status,current_step,steps)
+     VALUES ($1,$2,1,$3) ON CONFLICT DO NOTHING`,
+    [outreachId, cfg.enabled === false ? 'paused' : selectedDays.length > 1 ? 'running' : 'completed', JSON.stringify(steps)]
+  );
+}
+
+async function advanceFollowUpSequence(outreachId: number, expectedStep?: number): Promise<void> {
+  const result = await pool.query('SELECT * FROM follow_up_sequences WHERE outreach_id=$1 ORDER BY id DESC LIMIT 1', [outreachId]);
+  if (!result.rowCount) return;
+  const sequence = result.rows[0];
+  if (sequence.status !== 'running') return;
+  const steps: any[] = Array.isArray(sequence.steps) ? sequence.steps : [];
+  const nextIndex = steps.findIndex((step) => step.status === 'pending');
+  if (nextIndex === -1) {
+    await pool.query(`UPDATE follow_up_sequences SET status='completed',current_step=$2,updated_at=now() WHERE id=$1`, [sequence.id, steps.length]);
+    return;
+  }
+  if (expectedStep != null && nextIndex !== expectedStep) return;
+  steps[nextIndex] = { ...steps[nextIndex], status: 'sent' };
+  const following = steps.findIndex((step) => step.status === 'pending');
+  await pool.query(
+    `UPDATE follow_up_sequences SET steps=$2::jsonb,current_step=$3,status=$4,updated_at=now() WHERE id=$1`,
+    [sequence.id, JSON.stringify(steps), following === -1 ? steps.length : following, following === -1 ? 'completed' : 'running']
+  );
+}
+
 /** Send one outreach message through the default connected mailbox. Real provider call. */
 export async function sendOutreachMessage(outreachId: number, messageId: number): Promise<{ status: string; result?: SendResult }> {
   const safety = await getEmailSafety();
@@ -230,13 +265,46 @@ export async function sendOutreachMessage(outreachId: number, messageId: number)
   }
 
   const msgRes = await pool.query(
-    `SELECT m.*, o.subject AS o_subject, o.body AS o_body, o.target_company, o.company_id, o.email_version
+    `SELECT m.*, COALESCE(m.subject, o.subject) AS o_subject, COALESCE(m.body, o.body) AS o_body,
+            o.target_company, o.company_id, o.email_version, o.status AS outreach_status,
+            o.approval_status, o.last_reply_at, m.follow_up_step_index,
+            c.public_contact_email, c.public_contact_email_verified,
+            f.status AS follow_up_status
      FROM outreach_messages m JOIN outreach o ON o.id = m.outreach_id
+     JOIN companies c ON c.id = o.company_id
+     LEFT JOIN LATERAL (
+       SELECT status FROM follow_up_sequences WHERE outreach_id=o.id ORDER BY id DESC LIMIT 1
+     ) f ON true
      WHERE m.id = $1 AND m.outreach_id = $2`,
     [messageId, outreachId]
   );
   if (msgRes.rowCount === 0) throw new Error('Message not found');
   const msg = msgRes.rows[0];
+  if (msg.follow_up_step_index == null) {
+    if (msg.outreach_status !== 'approved' || msg.approval_status !== 'approved') {
+      throw new SafetyGateError('approval_required', 'A human must approve this outreach before the first email can be sent.');
+    }
+  } else if (msg.outreach_status !== 'sent' || msg.last_reply_at || msg.follow_up_status !== 'running') {
+    throw new SafetyGateError('follow_up_not_eligible', 'This follow-up sequence is no longer eligible to send.');
+  }
+  if (msg.status === 'sent' || msg.status === 'delivered') {
+    if (msg.follow_up_step_index == null) await ensureFollowUpSequence(outreachId);
+    else await advanceFollowUpSequence(outreachId, Number(msg.follow_up_step_index));
+    return { status: 'already_sent', result: { providerMessageId: msg.provider_message_id, threadId: msg.provider_thread_id } };
+  }
+  if (msg.status === 'sending') {
+    throw new SafetyGateError('message_in_progress', 'This message is already being sent. Wait for its delivery result before retrying.');
+  }
+  if (!['queued', 'failed'].includes(String(msg.status))) {
+    throw new SafetyGateError('message_not_sendable', `Message status ${msg.status} cannot be sent.`);
+  }
+  const recipient = String(msg.public_contact_email || '').trim().toLowerCase();
+  if (!msg.public_contact_email_verified || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)) {
+    throw new SafetyGateError(
+      'recipient_not_verified',
+      'A verified public contact email is required before Alveron can send this message. Add the address and its public source evidence on the company record.'
+    );
+  }
 
   const account = await defaultAccountFor('outreach');
   if (!account) {
@@ -276,7 +344,7 @@ export async function sendOutreachMessage(outreachId: number, messageId: number)
 
   const provider = getProvider(account.provider);
   const sendMessage: SendMessage = {
-    to: msg.target_company, // placeholder recipient until a real contact email is captured
+    to: recipient,
     subject: msg.o_subject,
     html: msg.o_body,
     threadId: threadId ?? undefined,
@@ -311,6 +379,8 @@ export async function sendOutreachMessage(outreachId: number, messageId: number)
     ]);
     await logActivity({ actor: 'system', action: 'email_sent', entityType: 'outreach', entityId: outreachId, detail: { provider: account.provider, message_id: messageId } });
     await recordDailySend(fresh.id);
+    if (msg.follow_up_step_index == null) await ensureFollowUpSequence(outreachId);
+    else await advanceFollowUpSequence(outreachId, Number(msg.follow_up_step_index));
     log({ op: 'email_sent', outreach_id: outreachId, message_id: messageId, account_id: fresh.id, status: 'sent', detail: { provider: account.provider, provider_message_id: result.providerMessageId } });
     return { status: 'sent', result };
   } catch (err: any) {

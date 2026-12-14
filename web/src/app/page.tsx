@@ -166,7 +166,7 @@ export default function OverviewPage() {
                           <Link href={`/companies/${c.id}`} className="font-medium text-ink transition-colors hover:text-electric-bright">
                             {c.name}
                           </Link>
-                          <div className="text-xs text-ink-muted">{c.website.replace(/^https?:\/\//, '')}</div>
+                          <div className="text-xs text-ink-muted">{c.website ? c.website.replace(/^https?:\/\//, '') : 'Website not listed'}</div>
                         </td>
                         <td className="py-3 pr-4 text-ink-soft">{c.industry || '—'}</td>
                         <td className="py-3 pr-4 font-mono text-ink-soft">{c.opportunity_count ?? 0}</td>

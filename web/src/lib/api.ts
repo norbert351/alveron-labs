@@ -66,7 +66,10 @@ export const PIPELINE_STAGES = [
 export interface Company {
   id: number;
   name: string;
-  website: string;
+  website: string | null;
+  public_contact_email?: string | null;
+  public_contact_email_verified?: boolean;
+  public_contact_email_verified_at?: string | null;
   status: string;
   stage: string;
   lead_source: string | null;
