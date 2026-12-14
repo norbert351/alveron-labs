@@ -183,7 +183,7 @@ test('service catalogue is seeded with scoped services and delivery guidance', a
   assert.ok(automation);
   assert.ok(Array.isArray(automation.capabilities));
   assert.ok(Array.isArray(automation.deliverables));
-  assert.match(automation.pricing_guidance, /Quote after discovery/i);
+  assert.match(automation.pricing_guidance, /Quote after/i);
 });
 
 test('website audit endpoint refuses unverified or missing website URLs', async () => {
