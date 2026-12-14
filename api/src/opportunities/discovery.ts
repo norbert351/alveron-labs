@@ -265,7 +265,7 @@ async function recentRun(source: string): Promise<boolean> {
 async function ingestProvider(
   source: ProviderJob['source'],
   fetchJobs: () => Promise<ProviderJob[]>,
-  opportunityType: 'remote_job' | 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content' = 'remote_job',
+  opportunityType: 'remote_job' | 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content' | 'procurement' = 'remote_job',
   sourceName: string = source,
   query: Record<string, unknown> = {}
 ): Promise<ProviderResult> {
