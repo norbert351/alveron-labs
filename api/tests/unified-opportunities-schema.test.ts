@@ -1,3 +1,4 @@
+import { auditSiteSnapshot } from '../src/modules/websiteAudit.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -191,4 +192,39 @@ test('Arbeitnow and Jobicy public job feeds normalize and retain source provenan
   assert.equal(jobicy.salaryMax, 90000);
   assert.equal(jobicy.currency, 'USD');
   assert.equal(normalizeJobicy({ id: 1, jobTitle: 'Unsafe', url: 'https://evil.example/jobs/1' }), null);
+});
+
+test('static website audit reports only observed HTML signals and explicit test limits', () => {
+  const audit = auditSiteSnapshot({
+    url: 'https://example.com/',
+    title: '',
+    metaDescription: '',
+    h1s: [],
+    navLinks: [],
+    text: 'Example business website',
+    links: [],
+    tech: [],
+    pageCount: 1,
+    auditSignals: {
+      hasViewportMeta: false,
+      canonicalUrl: null,
+      robotsMeta: null,
+      hasOpenGraphTitle: false,
+      hasOpenGraphDescription: false,
+      formsCount: 0,
+      formFieldsCount: 0,
+      unlabeledFormFieldsCount: 0,
+      imagesCount: 2,
+      imagesMissingAltCount: 1,
+      buttonsCount: 0,
+      internalLinksCount: 0,
+      externalLinksCount: 0,
+      scriptCount: 2,
+    },
+  });
+  assert.ok(audit.score < 100);
+  assert.ok(audit.findings.some((item) => item.title === 'Homepage title is missing'));
+  assert.ok(audit.findings.some((item) => item.title === 'Some homepage images lack alternative text'));
+  assert.ok(audit.checks.some((item) => item.key === 'performance' && item.status === 'not_tested'));
+  assert.ok(audit.limitations.some((item) => /Core Web Vitals/i.test(item)));
 });
