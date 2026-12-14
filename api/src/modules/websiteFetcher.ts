@@ -204,6 +204,32 @@ export async function fetchSite(rawUrl: string): Promise<SiteSnapshot> {
       else if (['http:', 'https:'].includes(target.protocol)) externalLinksCount++;
     } catch { /* Invalid links are excluded from counts. */ }
   }
+  const publicEmailMap = new Map<string, { email: string; sourceUrl: string; evidence: string; confidence: number; method: 'mailto' | 'visible_text' }>();
+  const addPublicEmail = (raw: string, evidence: string, confidence: number, method: 'mailto' | 'visible_text') => {
+    const email = raw.trim().replace(/^mailto:/i, '').split('?')[0].toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return;
+    const domain = email.split('@')[1] || '';
+    if (['example.com','example.org','example.net','domain.com','yourdomain.com','localhost'].includes(domain) ||
+        domain.endsWith('.example') || domain.endsWith('.test') || domain.endsWith('.invalid')) return;
+    const current = publicEmailMap.get(email);
+    if (!current || confidence > current.confidence) {
+      publicEmailMap.set(email, { email, sourceUrl: finalUrl, evidence: evidence.slice(0, 500), confidence, method });
+    }
+  };
+  $('a[href^="mailto:"]').each((_, el) => {
+    const href = String($(el).attr('href') || '').slice(7);
+    addPublicEmail(href, 'Email address was exposed in a mailto link on the public homepage.', 0.95, 'mailto');
+  });
+  const visibleBodyText = $('body').text().replace(/\\s+/g, ' ');
+  const emailPattern = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi;
+  for (const match of visibleBodyText.matchAll(emailPattern)) {
+    const email = match[0];
+    const start = Math.max(0, (match.index || 0) - 90);
+    const end = Math.min(visibleBodyText.length, (match.index || 0) + email.length + 90);
+    addPublicEmail(email, 'Visible homepage text: ' + visibleBodyText.slice(start, end).trim(), 0.75, 'visible_text');
+  }
+  const publicEmails = [...publicEmailMap.values()].slice(0, 30);
+
   const auditSignals = {
     hasViewportMeta: Boolean($('meta[name="viewport"]').attr('content')),
     canonicalUrl: $('link[rel="canonical"]').attr('href') || null,
@@ -223,6 +249,7 @@ export async function fetchSite(rawUrl: string): Promise<SiteSnapshot> {
 
   return {
     url: finalUrl,
+    publicEmails,
     auditSignals,
     title,
     metaDescription,
