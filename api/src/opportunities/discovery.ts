@@ -76,7 +76,7 @@ export function classifyOpportunityType(job: ProviderJob): 'remote_job' | 'paid_
   const title = job.title.toLowerCase();
   const body = (job.description || '').slice(0, 3000).toLowerCase();
   const combined = title + ' ' + body;
-  if (/request for proposal|\brfp\b|tender notice|procurement opportunity|invitation to bid|expression of interest|IT services tender/.test(combined)) return 'procurement';
+  if (/request for proposal|\brfp\b|tender notice|procurement opportunity|invitation to bid|expression of interest|it services tender/.test(combined)) return 'procurement';
   if (/paid research participant|research participant|paid study participant|user research participant/.test(combined)) return 'paid_research';
   if (/technical writer|developer writer|documentation writer|technical content|developer content writer/.test(title)) return 'technical_content';
   if (/white.?label|agency subcontract|subcontractor|agency partner/.test(combined)) return 'agency_contract';
