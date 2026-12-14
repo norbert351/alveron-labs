@@ -230,13 +230,14 @@ test('website audit, service catalogue and contact enrichment migrations are add
 
 test('opportunity source freshness tracks reachability without equating it to open status', () => {
   const migration = readFileSync(new URL('../src/db/migrations/022_opportunity_source_freshness.sql', import.meta.url), 'utf8');
-  const routes = readFileSync(new URL('../src/routes/opportunityRecords.ts', import.meta.url), 'utf8');
+  const sourceChecks = readFileSync(new URL('../src/opportunities/sourceVerification.ts', import.meta.url), 'utf8');
+  const routes = readFileSync(new URL('../src/routes/opportunityIntelligence.ts', import.meta.url), 'utf8');
   assert.match(migration, /source_checked_at/);
   assert.match(migration, /source_http_status/);
-  assert.match(routes, /redirect: 'manual'/);
-  assert.match(routes, /\[404,410\]/);
+  assert.match(sourceChecks, /redirect: 'manual'/);
+  assert.match(sourceChecks, /response.status === 404 \|\| response.status === 410/);
   assert.match(routes, /source_reachable_unverified/);
-  assert.match(routes, /The opportunity was not marked expired/);
+  assert.match(routes, /check.state === 'not_found'/);
 });
 
 test('initial outreach approval checks recipient verification before queueing', () => {
