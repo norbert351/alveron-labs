@@ -1,6 +1,8 @@
 services:
   n8n-db:
     image: postgres:16-alpine
+    mem_limit: 384m
+    cpus: 0.50
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${N8N_DB_NAME:-n8n}
@@ -18,6 +20,8 @@ services:
 
   n8n:
     image: docker.n8n.io/n8nio/n8n:2.49.0
+    mem_limit: 768m
+    cpus: 0.90
     restart: unless-stopped
     depends_on:
       n8n-db:
