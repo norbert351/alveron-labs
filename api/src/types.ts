@@ -56,6 +56,22 @@ export interface SiteSnapshot {
   links: string[];
   tech: string[];
   pageCount: number;
+  auditSignals?: {
+    hasViewportMeta: boolean;
+    canonicalUrl: string | null;
+    robotsMeta: string | null;
+    hasOpenGraphTitle: boolean;
+    hasOpenGraphDescription: boolean;
+    formsCount: number;
+    formFieldsCount: number;
+    unlabeledFormFieldsCount: number;
+    imagesCount: number;
+    imagesMissingAltCount: number;
+    buttonsCount: number;
+    internalLinksCount: number;
+    externalLinksCount: number;
+    scriptCount: number;
+  };
 }
 
 export interface ResearchResult {
