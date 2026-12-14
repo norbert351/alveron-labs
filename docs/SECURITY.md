@@ -46,7 +46,7 @@ stage whitelist, delivery status whitelist, batch size cap of 100 leads).
 
 - Contact form discovery stores form action metadata, field names, labels and required flags only. It never stores form field values and never submits forms automatically.
 - Contact-form messages are drafts for a person to review and submit manually. CAPTCHA, file upload and external action indicators are shown as metadata.
-- Opportunity source checks do not follow redirects. Only a published deadline or an explicit HTTP 404/410 response marks a record expired. 403, 429, redirects and network failures remain unconfirmed.
+- Opportunity source checks follow up to three redirects only after each target passes SSRF checks. Only a published deadline or an explicit HTTP 404/410 response marks a record expired. Unsafe redirects, 403, 429 and network failures remain unconfirmed.
 - Project notification events use an outbox lease and retry model. Delivery is at-least-once, so a failure after an external notification succeeds but before acknowledgement can produce a duplicate. The Telegram workflow disables execution-data saving because its token is part of the API URL.
 
 ## Secrets
