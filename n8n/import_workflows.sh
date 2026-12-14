@@ -42,15 +42,46 @@ with open(sys.argv[2], "w", encoding="utf-8") as target:
 PY
 
   response_file="$TMP_DIR/response.json"
+  workflows_file="$TMP_DIR/workflows.json"
+  list_status="$(curl --silent --show-error --output "$workflows_file" --write-out '%{http_code}' \
+    --max-time 30 --request GET \
+    --header "X-N8N-API-KEY: $N8N_API_KEY" \
+    "$N8N_BASE_URL/api/v1/workflows?limit=250")"
+  if [[ "$list_status" != "200" ]]; then
+    echo "Could not list existing workflows (HTTP $list_status)." >&2
+    cat "$workflows_file" >&2
+    exit 1
+  fi
+
+  existing_id="$(python3 - "$workflows_file" "$TMP_DIR/workflow.json" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as source:
+    listing = json.load(source)
+with open(sys.argv[2], encoding="utf-8") as source:
+    target = json.load(source)
+items = listing.get("data", listing if isinstance(listing, list) else [])
+match = next((item for item in items if item.get("name") == target.get("name")), None)
+print(match.get("id", "") if match else "")
+PY
+)"
+
+  method="POST"
+  endpoint="$N8N_BASE_URL/api/v1/workflows"
+  if [[ -n "$existing_id" ]]; then
+    method="PUT"
+    endpoint="$N8N_BASE_URL/api/v1/workflows/$existing_id"
+    echo "Updating existing workflow $existing_id"
+  fi
   status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
-    --max-time 30 --request POST \
+    --max-time 30 --request "$method" \
     --header "X-N8N-API-KEY: $N8N_API_KEY" \
     --header "Content-Type: application/json" \
     --data-binary "@$TMP_DIR/workflow.json" \
-    "$N8N_BASE_URL/api/v1/workflows")"
+    "$endpoint")"
 
   if [[ "$status" != "200" && "$status" != "201" ]]; then
-    echo "Import failed for $filename (HTTP $status):" >&2
+    echo "Import/update failed for $filename (HTTP $status):" >&2
     cat "$response_file" >&2
     exit 1
   fi
