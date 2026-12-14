@@ -18,7 +18,7 @@ type ProviderJob = {
   tags: string[];
   source: string;
   isRemote: boolean;
-  forcedType?: 'remote_job' | 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content';
+  forcedType?: 'remote_job' | 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content' | 'procurement';
   sourceEvidence?: Array<{ url: string; text: string; type: string }>;
 };
 
@@ -71,11 +71,12 @@ export function salaryRange(value: unknown): { min: number | null; max: number |
   return { min: numbers.length ? Math.min(...numbers) : null, max: numbers.length ? Math.max(...numbers) : null, currency };
 }
 
-export function classifyOpportunityType(job: ProviderJob): 'remote_job' | 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content' {
+export function classifyOpportunityType(job: ProviderJob): 'remote_job' | 'paid_task' | 'agency_contract' | 'paid_research' | 'technical_content' | 'procurement' {
   if (job.forcedType) return job.forcedType;
   const title = job.title.toLowerCase();
   const body = (job.description || '').slice(0, 3000).toLowerCase();
   const combined = title + ' ' + body;
+  if (/request for proposal|\brfp\b|tender notice|procurement opportunity|invitation to bid|expression of interest|\beit\b/.test(combined)) return 'procurement';
   if (/paid research participant|research participant|paid study participant|user research participant/.test(combined)) return 'paid_research';
   if (/technical writer|developer writer|documentation writer|technical content|developer content writer/.test(title)) return 'technical_content';
   if (/white.?label|agency subcontract|subcontractor|agency partner/.test(combined)) return 'agency_contract';
@@ -212,7 +213,7 @@ async function getJson(url: string, userAgent: string): Promise<any> {
   return response.json();
 }
 
-async function discoverSearchEngineJobs(query: string, opportunityType: 'remote_job' | 'paid_task' | 'agency_contract'): Promise<ProviderJob[]> {
+async function discoverSearchEngineJobs(query: string, opportunityType: 'remote_job' | 'paid_task' | 'agency_contract' | 'procurement'): Promise<ProviderJob[]> {
   const rawBase = process.env.ALVERON_SEARXNG_URL?.trim();
   if (!rawBase) return [];
   const base = new URL(rawBase);
@@ -410,10 +411,11 @@ export async function runOpportunityDiscovery() {
     return data.jobs.map(normalizeJobicy).filter((job: ProviderJob | null): job is ProviderJob => Boolean(job));
   }, 'remote_job', 'Jobicy', { count: 50 }));
 
-  const searchQueries: Array<{ type: 'remote_job' | 'paid_task' | 'agency_contract'; name: string; query: string }> = [
+  const searchQueries: Array<{ type: 'remote_job' | 'paid_task' | 'agency_contract' | 'procurement'; name: string; query: string }> = [
     { type: 'paid_task', name: 'SearXNG / freelance and contract work', query: '(site:upwork.com/freelance-jobs OR site:contra.com OR site:freelancer.com/projects) (developer OR designer OR automation) (contract OR project OR freelance)' },
     { type: 'remote_job', name: 'SearXNG / public remote job listings', query: '(site:wellfound.com/jobs OR site:otta.com/jobs OR site:workable.com) (remote OR worldwide) (developer OR engineer OR product)' },
     { type: 'agency_contract', name: 'SearXNG / agency partnerships', query: '(agency subcontract OR white label development OR implementation partner) (contract OR paid OR project)' },
+    { type: 'procurement', name: 'SearXNG / public tenders and RFPs', query: '(software development OR website development OR IT services OR automation) (tender OR procurement OR RFP OR request for proposal OR invitation to bid) (Nigeria OR Africa OR global)' },
   ];
   for (const item of searchQueries) {
     results.push(await ingestProvider('SearXNG', () => discoverSearchEngineJobs(item.query, item.type), item.type, item.name, { query: item.query, provider: 'self_hosted_searxng' }));
