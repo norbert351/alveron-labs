@@ -165,7 +165,7 @@ export function extractPublicContactForms(html: string, pageUrl: string) {
     let action: URL;
     try {
       action = new URL(rawAction || page.toString(), page);
-      if (!['http:', 'https:'].includes(action.protocol)) return;
+      if (!['http:', 'https:'].includes(action.protocol) || action.username || action.password) return;
       action.search = '';
       action.hash = '';
     } catch { return; }
