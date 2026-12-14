@@ -125,6 +125,17 @@ export function registerOutreachRoutes(app: FastifyInstance) {
     if (o.status !== 'draft') {
       return reply.code(409).send({ error: `Outreach already ${o.status}, cannot approve` });
     }
+    const recipient = await pool.query(
+      `SELECT public_contact_email,public_contact_email_verified
+       FROM companies WHERE id=$1 LIMIT 1`,
+      [o.company_id]
+    );
+    if (!recipient.rowCount || !recipient.rows[0].public_contact_email_verified || !recipient.rows[0].public_contact_email) {
+      return reply.code(409).send({
+        error: 'Verify a public company contact email with source evidence before approving outreach.',
+        code: 'recipient_not_verified',
+      });
+    }
 
     // approval attribution: user identity, IP, device metadata, email version
     const approvedByUser = user?.id || null;

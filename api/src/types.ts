@@ -46,6 +46,16 @@ export interface DetectedOpportunity extends OpportunityFinding {
   expected_benefit: string;
 }
 
+export interface PublicContactForm {
+  pageUrl: string;
+  actionUrl: string;
+  method: 'GET' | 'POST';
+  sameOrigin: boolean;
+  fields: Array<{ name: string | null; label: string | null; type: string; required: boolean }>;
+  hasCaptcha: boolean;
+  hasFileUpload: boolean;
+}
+
 export interface SiteSnapshot {
   url: string;
   title: string;
@@ -57,6 +67,8 @@ export interface SiteSnapshot {
   tech: string[];
   pageCount: number;
   publicEmails?: Array<{ email: string; sourceUrl: string; evidence: string; confidence: number; method: 'mailto' | 'visible_text' }>;
+  contactForms?: PublicContactForm[];
+  contactPageLinks?: string[];
   auditSignals?: {
     hasViewportMeta: boolean;
     canonicalUrl: string | null;

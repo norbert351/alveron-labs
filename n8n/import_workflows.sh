@@ -21,6 +21,8 @@ WORKFLOWS=(
   alveron-reply-detection.json
   alveron-weekly-website-audit.json
   alveron-public-contact-discovery.json
+  alveron-project-event-notifications.json
+  alveron-opportunity-source-verification.json
   research-global-business-discovery.json
   research-company-enrichment.json
   research-website-crawl.json

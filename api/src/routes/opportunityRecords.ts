@@ -47,6 +47,22 @@ export function registerUnifiedOpportunityRoutes(app: FastifyInstance) {
   app.post('/api/opportunity-discovery/run', async (_req, reply) => startDiscovery(reply));
   app.post('/api/webhook/opportunity-discovery', async (_req, reply) => startDiscovery(reply));
 
+  app.get('/api/opportunity-records/stale', async (req, reply) => {
+    const query = req.query as Record<string,string | undefined>;
+    const limit = Math.min(50, Math.max(1, Number(query.limit || 20) || 20));
+    const result = await pool.query(
+      `SELECT id,opportunity_type,source_name,source_url,title,organization_name,
+              deadline_at,source_checked_at,source_http_status,source_check_error,status
+       FROM opportunity_records
+       WHERE status NOT IN ('closed','expired','rejected','applied')
+         AND (deadline_at <= now() OR source_checked_at IS NULL OR source_checked_at < now() - interval '24 hours')
+       ORDER BY (deadline_at IS NULL),deadline_at ASC,source_checked_at ASC NULLS FIRST
+       LIMIT $1`,
+      [limit]
+    );
+    return reply.send({ items: result.rows });
+  });
+
   app.get('/api/opportunity-records', async (req, reply) => {
     const query = req.query as Record<string, string | undefined>;
     const conditions: string[] = [];
