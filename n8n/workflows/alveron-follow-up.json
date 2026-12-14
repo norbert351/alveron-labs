@@ -115,33 +115,6 @@
         880,
         0
       ]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "={{ ($env.ALVERON_API_URL || 'http://host.docker.internal:3100') + '/api/webhook/outreach/' + $('Split Out Items').item.json.outreach_id + '/message' }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "X-Webhook-Key",
-              "value": "={{ $env.ALVERON_WEBHOOK_TOKEN }}"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ status: 'sent', provider: 'alveron-api', provider_message_id: $json.result?.providerMessageId || null, attempts: 1 }) }}",
-        "options": {}
-      },
-      "id": "f5",
-      "name": "Record Follow-up Sent",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1100,
-        0
-      ]
     }
   ],
   "connections": {
@@ -183,17 +156,6 @@
         [
           {
             "node": "Send Follow-up via Alveron",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send Follow-up via Alveron": {
-      "main": [
-        [
-          {
-            "node": "Record Follow-up Sent",
             "type": "main",
             "index": 0
           }
