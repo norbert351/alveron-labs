@@ -182,6 +182,7 @@ export function registerCompanyIntelligenceRoutes(app: FastifyInstance) {
       const audit = auditSiteSnapshot(snapshot);
       const client = await pool.connect();
       let reportId: number;
+      let reportCreatedAt: string;
       try {
         await client.query('BEGIN');
         const saved = await client.query(
@@ -197,6 +198,7 @@ export function registerCompanyIntelligenceRoutes(app: FastifyInstance) {
             })]
         );
         reportId = Number(saved.rows[0].id);
+        reportCreatedAt = saved.rows[0].created_at;
         for (const finding of audit.findings) {
           await client.query(
             `INSERT INTO website_audit_findings
@@ -212,7 +214,7 @@ export function registerCompanyIntelligenceRoutes(app: FastifyInstance) {
       } finally {
         client.release();
       }
-      return reply.code(201).send({ report: { id: reportId, company_id: id, website_url: snapshot.url, score: audit.score, findings: audit.findings, checks: audit.checks, limitations: audit.limitations } });
+      return reply.code(201).send({ report: { id: reportId, company_id: id, website_url: snapshot.url, score: audit.score, findings: audit.findings, checks: audit.checks, limitations: audit.limitations, created_at: reportCreatedAt } });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Website audit failed';
       return reply.code(502).send({ error: message.slice(0, 500) });
