@@ -203,6 +203,7 @@ export function registerWebhookRoutes(app: FastifyInstance) {
       `SELECT * FROM outreach_messages WHERE outreach_id = $1 ORDER BY id DESC LIMIT 1`,
       [outreachId]
     );
+    const wasAlreadySent = Boolean(message.rowCount && ['sent', 'delivered'].includes(String(message.rows[0].status)));
     let messageId: number;
     if (message.rowCount === 0) {
       const created = await pool.query(
@@ -231,7 +232,7 @@ export function registerWebhookRoutes(app: FastifyInstance) {
       [outreachId, messageId, status, JSON.stringify({ provider_message_id: body.provider_message_id || null, error: body.error || null })]
     );
 
-    if (status === 'sent') {
+    if (status === 'sent' && !wasAlreadySent) {
       await pool.query(`UPDATE outreach SET status = 'sent', sent_at = now() WHERE id = $1`, [outreachId]);
       await pool.query(`UPDATE companies SET status = 'outreach', stage = 'Contacted', updated_at = now() WHERE id = $1`,
         [(await pool.query(`SELECT company_id FROM outreach WHERE id = $1`, [outreachId])).rows[0].company_id]);
