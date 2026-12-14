@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { BriefcaseBusiness, ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
+import { Briefcase, ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
 import { api } from '@/lib/api';
 
 type Service = {
@@ -57,7 +57,7 @@ export default function ServicesPage() {
             return (
               <section key={service.code} className="card p-5">
                 <div className="flex items-start gap-3">
-                  <div className="rounded-lg border border-electric/20 bg-electric/10 p-2 text-electric-bright"><BriefcaseBusiness size={17} /></div>
+                  <div className="rounded-lg border border-electric/20 bg-electric/10 p-2 text-electric-bright"><Briefcase size={17} /></div>
                   <div className="min-w-0 flex-1">
                     <h2 className="font-medium text-ink">{service.name}</h2>
                     <p className="mt-1 text-sm leading-relaxed text-ink-muted">{service.description}</p>
