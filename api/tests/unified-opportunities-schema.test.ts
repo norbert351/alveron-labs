@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { classifyOpportunityType, normalizeHackerNews, normalizeRemotive, normalizeRemoteOk, safeListingUrl, salaryRange } from '../src/opportunities/discovery.ts';
+import { classifyOpportunityType, normalizeArbeitnow, normalizeHackerNews, normalizeJobicy, normalizeRemotive, normalizeRemoteOk, safeListingUrl, salaryRange } from '../src/opportunities/discovery.ts';
 
 const sourceRunMigration = readFileSync(
   new URL('../src/db/migrations/007_opportunity_source_runs.sql', import.meta.url),
@@ -162,4 +162,33 @@ test('opportunity outcome migration stores a durable human event history', () =>
     assert.ok(outcomes.includes("'" + event + "'"), 'missing outcome event: ' + event);
   }
   assert.doesNotMatch(outcomes, /\bDROP\s+(TABLE|COLUMN|INDEX)\b/i);
+});
+
+test('Arbeitnow and Jobicy public job feeds normalize and retain source provenance', () => {
+  const arbeitnow = normalizeArbeitnow({
+    slug: 'sample-role-123', title: 'Backend Engineer', company_name: 'Example Co',
+    url: 'https://www.arbeitnow.com/jobs/sample-role-123',
+    description: '<p>Build APIs with Node.js</p>', remote: true,
+    location: 'Worldwide', job_types: ['Full-time'], tags: ['Node.js'],
+    created_at: '2026-12-01T00:00:00.000Z',
+  });
+  assert.ok(arbeitnow);
+  assert.equal(arbeitnow.source, 'Arbeitnow');
+  assert.equal(arbeitnow.isRemote, true);
+  assert.equal(arbeitnow.description, 'Build APIs with Node.js');
+
+  const jobicy = normalizeJobicy({
+    id: 12345, jobTitle: 'Frontend Engineer', companyName: 'Web Co',
+    url: 'https://jobicy.com/jobs/12345',
+    jobDescription: '<p>React and TypeScript</p>', jobGeo: 'Remote',
+    jobType: 'Full-time', pubDate: '2026-12-01T00:00:00.000Z',
+    annualSalaryMin: 70000, annualSalaryMax: 90000, salaryCurrencyCode: 'USD',
+    jobIndustry: ['Technology'],
+  });
+  assert.ok(jobicy);
+  assert.equal(jobicy.source, 'Jobicy');
+  assert.equal(jobicy.salaryMin, 70000);
+  assert.equal(jobicy.salaryMax, 90000);
+  assert.equal(jobicy.currency, 'USD');
+  assert.equal(normalizeJobicy({ id: 1, jobTitle: 'Unsafe', url: 'https://evil.example/jobs/1' }), null);
 });
