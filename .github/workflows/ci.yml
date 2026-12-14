@@ -53,6 +53,36 @@ jobs:
       - name: Next.js production build
         run: npm run build
 
+  workflow-assets:
+    name: n8n workflow and deployment asset validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate every n8n workflow JSON
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          files = sorted(Path("n8n/workflows").glob("*.json"))
+          if not files:
+              raise SystemExit("No workflow JSON files found")
+          for path in files:
+              data = json.loads(path.read_text(encoding="utf-8"))
+              if not isinstance(data.get("nodes"), list) or not isinstance(data.get("connections"), dict):
+                  raise SystemExit(f"Invalid n8n workflow structure: {path}")
+          print(f"Validated {len(files)} workflow definitions")
+          PY
+      - name: Validate shell scripts
+        run: |
+          find scripts n8n -maxdepth 1 -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+      - name: Validate deployment unit files exist
+        run: |
+          test -s deploy/systemd/alveron-api.service
+          test -s deploy/systemd/alveron-web.service
+          test -s deploy/nginx/alveron.conf.example
+          test -s scripts/vps-preflight.sh
+          test -s scripts/verify-release.sh
+
   integration:
     name: Opportunity engine PostgreSQL integration tests
     runs-on: ubuntu-latest
