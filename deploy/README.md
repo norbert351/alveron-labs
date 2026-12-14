@@ -99,8 +99,9 @@ bash scripts/verify-release.sh
 
 That script checks API compilation and unit tests, dashboard typecheck/build, workflow JSON and shell syntax. It does not test real Gmail, Microsoft, Resend, SearXNG or n8n credentials.
 
-After deployment, verify:
+After deployment, run `bash scripts/smoke-test.sh` and verify:
 - `GET /api/health` returns success.
+- `GET /api/ready` confirms PostgreSQL connectivity.
 - The dashboard loads through HTTPS.
 - API logs show all migrations applied without errors.
 - n8n and its dedicated PostgreSQL database are healthy.
