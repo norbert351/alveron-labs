@@ -10,7 +10,7 @@ import { userForToken } from '../auth.ts';
  * - /api/webhook/* requires X-Webhook-Key (n8n, email providers)
  * - everything else under /api requires Authorization: Bearer <internal token>
  * - optional X-User-Token user session on dashboard routes (req.user)
- * - /api/health and OAuth callbacks stay public
+ * - /api/health, /api/ready and OAuth callbacks stay public
  * - auth failures are audit-logged (throttled per IP)
  */
 
@@ -45,7 +45,7 @@ export async function registerSecurity(app: FastifyInstance) {
 
   app.addHook('onRequest', async (req, reply) => {
     const path = req.url.split('?')[0];
-    if (path === '/api/health') return;
+    if (path === '/api/health' || path === '/api/ready') return;
     if (path.startsWith('/api/email-accounts/oauth/callback/')) return;
     if (!path.startsWith('/api/')) return;
 
