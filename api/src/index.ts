@@ -91,6 +91,14 @@ async function main() {
   await registerSecurity(app);
 
   app.get('/api/health', async () => ({ ok: true, service: 'alveron-labs-api' }));
+  app.get('/api/ready', async (_req, reply) => {
+    try {
+      await pool.query('SELECT 1');
+      return { ok: true, service: 'alveron-labs-api', database: 'ready' };
+    } catch {
+      return reply.code(503).send({ ok: false, service: 'alveron-labs-api', database: 'unavailable' });
+    }
+  });
 
   registerCompanyRoutes(app);
   registerCompanyIntelligenceRoutes(app);
