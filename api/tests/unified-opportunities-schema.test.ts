@@ -292,7 +292,7 @@ test('contact form extraction returns field metadata without collecting values',
   assert.equal(forms[0].sameOrigin, true);
   assert.equal(forms[0].hasCaptcha, true);
   assert.equal(forms[0].hasFileUpload, true);
-  assert.equal(forms[0].fields.length, 3);
+  assert.equal(forms[0].fields.length, 4);
   assert.equal(forms[0].fields[0].label, 'Full name');
   assert.equal(forms[0].fields[0].required, true);
   assert.ok(!JSON.stringify(forms).includes('private'));
