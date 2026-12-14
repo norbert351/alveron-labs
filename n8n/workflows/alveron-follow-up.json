@@ -131,7 +131,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ status: 'sent', provider: $json.result?.provider || 'alveron-api', provider_message_id: $json.result?.result?.providerMessageId || null, attempts: 1 }) }}",
+        "jsonBody": "={{ JSON.stringify({ status: 'sent', provider: 'alveron-api', provider_message_id: $json.result?.providerMessageId || null, attempts: 1 }) }}",
         "options": {}
       },
       "id": "f5",
