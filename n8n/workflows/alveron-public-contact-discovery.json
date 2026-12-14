@@ -1,0 +1,130 @@
+{
+  "name": "Alveron Public Contact Discovery",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "contacts-daily-trigger",
+      "name": "Daily Contact Discovery",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.ALVERON_API_URL || 'http://host.docker.internal:3100') + '/api/companies?limit=100' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Key",
+              "value": "={{ $env.ALVERON_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "contacts-fetch-companies",
+      "name": "Fetch Companies",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const companies = $input.all().flatMap(item => item.json.companies || []); return companies.filter(company => company && company.id && typeof company.website === 'string' && company.website.trim()).map(company => ({ json: { company_id: company.id, company_name: company.name, website: company.website } }));"
+      },
+      "id": "contacts-filter-companies",
+      "name": "Keep Companies with Websites",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.ALVERON_API_URL || 'http://host.docker.internal:3100') + '/api/companies/' + $json.company_id + '/contact-enrichment' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Key",
+              "value": "={{ $env.ALVERON_WEBHOOK_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "contacts-enrich-company",
+      "name": "Collect Public Email Candidates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Daily Contact Discovery": {
+      "main": [
+        [
+          {
+            "node": "Fetch Companies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Companies": {
+      "main": [
+        [
+          {
+            "node": "Keep Companies with Websites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Companies with Websites": {
+      "main": [
+        [
+          {
+            "node": "Collect Public Email Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
