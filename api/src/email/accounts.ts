@@ -231,15 +231,27 @@ export async function sendOutreachMessage(outreachId: number, messageId: number)
 
   const msgRes = await pool.query(
     `SELECT m.*, COALESCE(m.subject, o.subject) AS o_subject, COALESCE(m.body, o.body) AS o_body,
-            o.target_company, o.company_id, o.email_version,
-            c.public_contact_email, c.public_contact_email_verified
+            o.target_company, o.company_id, o.email_version, o.status AS outreach_status,
+            o.approval_status, o.last_reply_at, m.follow_up_step_index,
+            c.public_contact_email, c.public_contact_email_verified,
+            f.status AS follow_up_status
      FROM outreach_messages m JOIN outreach o ON o.id = m.outreach_id
      JOIN companies c ON c.id = o.company_id
+     LEFT JOIN LATERAL (
+       SELECT status FROM follow_up_sequences WHERE outreach_id=o.id ORDER BY id DESC LIMIT 1
+     ) f ON true
      WHERE m.id = $1 AND m.outreach_id = $2`,
     [messageId, outreachId]
   );
   if (msgRes.rowCount === 0) throw new Error('Message not found');
   const msg = msgRes.rows[0];
+  if (msg.follow_up_step_index == null) {
+    if (msg.outreach_status !== 'approved' || msg.approval_status !== 'approved') {
+      throw new SafetyGateError('approval_required', 'A human must approve this outreach before the first email can be sent.');
+    }
+  } else if (msg.outreach_status !== 'sent' || msg.last_reply_at || msg.follow_up_status !== 'running') {
+    throw new SafetyGateError('follow_up_not_eligible', 'This follow-up sequence is no longer eligible to send.');
+  }
   if (msg.status === 'sent' || msg.status === 'delivered') {
     return { status: 'already_sent', result: { providerMessageId: msg.provider_message_id, threadId: msg.provider_thread_id } };
   }
