@@ -127,6 +127,30 @@ export function registerProposalRoutes(app: FastifyInstance) {
     reply.code(201).send({ proposal: res.rows[0] });
   });
 
+  app.get('/api/contact-form-drafts', async (req, reply) => {
+    const query = req.query as Record<string,string | undefined>;
+    const params: unknown[] = [];
+    const where = query.proposal_id ? (params.push(Number(query.proposal_id)), 'WHERE d.proposal_id=$1') : '';
+    const result = await pool.query(
+      `SELECT d.*,p.opening,c.name AS company_name
+       FROM contact_form_drafts d JOIN proposals p ON p.id=d.proposal_id
+       JOIN companies c ON c.id=d.company_id ${where}
+       ORDER BY d.created_at DESC LIMIT 100`,
+      params
+    );
+    return reply.send({ drafts: result.rows });
+  });
+
+  app.get('/api/proposals/:id/contact-form-drafts', async (req, reply) => {
+    const proposalId = Number((req.params as any).id);
+    if (!Number.isSafeInteger(proposalId) || proposalId <= 0) return reply.code(400).send({ error: 'Invalid proposal id' });
+    const result = await pool.query(
+      `SELECT * FROM contact_form_drafts WHERE proposal_id=$1 ORDER BY created_at DESC LIMIT 20`,
+      [proposalId]
+    );
+    return reply.send({ drafts: result.rows });
+  });
+
   app.post('/api/proposals/:id/contact-form-draft', async (req, reply) => {
     const proposalId = Number((req.params as any).id);
     if (!Number.isSafeInteger(proposalId) || proposalId <= 0) return reply.code(400).send({ error: 'Invalid proposal id' });
