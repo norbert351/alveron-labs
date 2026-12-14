@@ -133,7 +133,9 @@ export function extractPublicEmails(html: string, sourceUrl: string) {
     const href = String($(el).attr('href') || '').slice(7);
     add(href, 'Email address was exposed in a mailto link on the public page.', 0.95, 'mailto');
   });
-  const visibleText = $('body').text().replace(/\s+/g, ' ');
+  const visibleBody = $('body').clone();
+  visibleBody.find('script,style,noscript,svg').remove();
+  const visibleText = visibleBody.text().replace(/\s+/g, ' ');
   const pattern = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
   for (const match of visibleText.matchAll(pattern)) {
     const email = match[0];
