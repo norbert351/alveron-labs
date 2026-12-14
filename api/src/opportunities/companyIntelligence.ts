@@ -132,16 +132,16 @@ async function discoverCompanySignals(company: { id: number; name: string; websi
 async function discoverCustomerPain(company: { name: string; website: string | null }): Promise<FindingInput[]> {
   const host = company.website ? new URL(company.website).hostname.replace(/^www\./, '') : '';
   const searches = [
-    { q: `site:reddit.com "${company.name}" OR "${host}" (problem OR issue OR complaint OR alternative)`, label: 'SearXNG / Reddit complaints' },
+    { q: host ? `site:reddit.com "${company.name}" OR "${host}" (problem OR issue OR complaint OR alternative)` : `site:reddit.com "${company.name}" (problem OR issue OR complaint OR alternative)`, label: 'SearXNG / Reddit complaints' },
     { q: `site:g2.com/products "${company.name}" reviews problems`, label: 'SearXNG / G2 reviews' },
     { q: `site:capterra.com "${company.name}" reviews complaints`, label: 'SearXNG / Capterra reviews' },
-    { q: `site:trustpilot.com/review "${host}"`, label: 'SearXNG / Trustpilot reviews' },
+    { q: `site:trustpilot.com/review "${host || company.name}"`, label: 'SearXNG / Trustpilot reviews' },
   ];
   const results = await mapConcurrent(searches, 2, (item) => searchWeb(item.q, 'customer_pain', item.label).catch(() => []));
   return results.flat();
 }
 
-async function discoverTechnicalSignals(company: { name: string; website: string }): Promise<FindingInput[]> {
+async function discoverTechnicalSignals(company: { name: string; website: string | null }): Promise<FindingInput[]> {
   const host = company.website ? new URL(company.website).hostname.replace(/^www\\./, '') : '';
   const findings: FindingInput[] = [];
   const githubQuery = encodeURIComponent(host ? `"${company.name}" OR "${host}"` : `"${company.name}"`);
