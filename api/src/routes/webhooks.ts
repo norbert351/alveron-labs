@@ -389,6 +389,72 @@ export function registerWebhookRoutes(app: FastifyInstance) {
     return reply.code(201).send({ message_id: queued.rows[0].id, already_queued: false });
   });
 
+  // Reliable project-event outbox. n8n claims events with a lease, then acknowledges or fails them.
+  app.get('/api/webhook/automation-outbox', async (req, reply) => {
+    const query = req.query as Record<string,string | undefined>;
+    const limit = Math.min(50, Math.max(1, Number(query.limit || 10) || 10));
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `WITH candidates AS (
+           SELECT id FROM automation_outbox
+           WHERE attempts < 5 AND next_attempt_at <= now()
+             AND (status IN ('pending','failed')
+               OR (status='processing' AND locked_at < now() - interval '10 minutes'))
+           ORDER BY id
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED
+         )
+         UPDATE automation_outbox o
+         SET status='processing',attempts=o.attempts+1,locked_at=now(),updated_at=now()
+         FROM candidates c WHERE o.id=c.id
+         RETURNING o.*`,
+        [limit]
+      );
+      await client.query('COMMIT');
+      return reply.send({ items: result.rows });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+
+  app.post('/api/webhook/automation-outbox/:id/ack', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    if (!Number.isSafeInteger(id) || id <= 0) return reply.code(400).send({ error: 'Invalid outbox event id' });
+    const result = await pool.query(
+      `UPDATE automation_outbox SET status='delivered',delivered_at=now(),locked_at=NULL,last_error=NULL,updated_at=now()
+       WHERE id=$1 AND status='processing' RETURNING id,status,delivered_at`,
+      [id]
+    );
+    if (!result.rowCount) {
+      const existing = await pool.query('SELECT id,status,delivered_at FROM automation_outbox WHERE id=$1', [id]);
+      if (!existing.rowCount) return reply.code(404).send({ error: 'Outbox event not found' });
+      if (existing.rows[0].status === 'delivered') return reply.send({ event: existing.rows[0], already_delivered: true });
+      return reply.code(409).send({ error: 'Outbox event is not currently claimed' });
+    }
+    return reply.send({ event: result.rows[0], already_delivered: false });
+  });
+
+  app.post('/api/webhook/automation-outbox/:id/fail', async (req, reply) => {
+    const id = Number((req.params as any).id);
+    const body: any = req.body || {};
+    if (!Number.isSafeInteger(id) || id <= 0) return reply.code(400).send({ error: 'Invalid outbox event id' });
+    const result = await pool.query(
+      `UPDATE automation_outbox SET
+         status=CASE WHEN attempts >= 5 THEN 'dead_letter' ELSE 'failed' END,
+         next_attempt_at=now() + make_interval(mins => LEAST(60, power(2,attempts)::int)),
+         locked_at=NULL,last_error=$2,updated_at=now()
+       WHERE id=$1 AND status='processing' RETURNING id,status,attempts,next_attempt_at`,
+      [id,String(body.error || 'Notification delivery failed').slice(0,1000)]
+    );
+    if (!result.rowCount) return reply.code(409).send({ error: 'Outbox event is not currently claimed' });
+    return reply.send({ event: result.rows[0] });
+  });
+
   // 13c. Follow-ups due today for n8n
   app.get('/api/webhook/follow-up-due', async (_req, reply) => {
     const cfg = (await getSetting('follow_up')) || { enabled: true, days: [0, 4, 9], max_follow_ups: 2 };
