@@ -1,7 +1,7 @@
 export interface CompanyRow {
   id: number;
   name: string;
-  website: string;
+  website: string | null;
   notes: string;
   industry: string | null;
   products_services: string | null;
