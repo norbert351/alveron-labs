@@ -146,6 +146,54 @@ export function extractPublicEmails(html: string, sourceUrl: string) {
   return [...candidates.values()].slice(0, 30);
 }
 
+export function extractPublicContactForms(html: string, pageUrl: string) {
+  const $ = cheerio.load(html);
+  const forms: Array<{
+    pageUrl: string; actionUrl: string; method: 'GET' | 'POST'; sameOrigin: boolean;
+    fields: Array<{ name: string | null; label: string | null; type: string; required: boolean }>;
+    hasCaptcha: boolean; hasFileUpload: boolean;
+  }> = [];
+  let page: URL;
+  try {
+    page = new URL(pageUrl);
+    page.search = '';
+    page.hash = '';
+  } catch { return forms; }
+  $('form').each((_, form) => {
+    const node = $(form);
+    const rawAction = String(node.attr('action') || '').trim();
+    let action: URL;
+    try {
+      action = new URL(rawAction || page.toString(), page);
+      if (!['http:', 'https:'].includes(action.protocol)) return;
+      action.search = '';
+      action.hash = '';
+    } catch { return; }
+    const fields: Array<{ name: string | null; label: string | null; type: string; required: boolean }> = [];
+    node.find('input,textarea,select').each((__, fieldEl) => {
+      const field = $(fieldEl);
+      const type = String(field.attr('type') || fieldEl.tagName || 'text').toLowerCase();
+      if (['hidden','submit','button','reset','image'].includes(type)) return;
+      const id = String(field.attr('id') || '');
+      const name = String(field.attr('name') || id || '').trim() || null;
+      const label = id ? String($('label[for="' + id.replace(/"/g, '') + '"]').first().text() || '').trim() : '';
+      const accessibleLabel = label || String(field.attr('aria-label') || field.attr('placeholder') || field.closest('label').text() || '').trim() || null;
+      fields.push({ name, label: accessibleLabel, type, required: field.is('[required]') });
+    });
+    if (!fields.length) return;
+    forms.push({
+      pageUrl: page.toString(),
+      actionUrl: action.toString(),
+      method: String(node.attr('method') || 'GET').toUpperCase() === 'POST' ? 'POST' : 'GET',
+      sameOrigin: action.origin === page.origin,
+      fields: fields.slice(0, 30),
+      hasCaptcha: /recaptcha|hcaptcha|turnstile|captcha/i.test($.html()),
+      hasFileUpload: node.find('input[type="file"]').length > 0,
+    });
+  });
+  return forms.slice(0, 10);
+}
+
 export async function fetchSite(rawUrl: string): Promise<SiteSnapshot> {
   const url = normalizeUrl(rawUrl);
   const { html, finalUrl } = await fetchWithTimeout(url);
@@ -197,12 +245,31 @@ export async function fetchSite(rawUrl: string): Promise<SiteSnapshot> {
   const pages: { url: string; text: string }[] = [
     { url: finalUrl, text: extractText($, html) },
   ];
+  const contactForms = extractPublicContactForms(html, finalUrl);
+  const emailCandidates = extractPublicEmails(html, finalUrl);
+  const contactPageLinks = new Set<string>();
+  for (const link of allLinks) {
+    try {
+      const target = new URL(link, finalUrl);
+      if (target.origin !== origin || !['http:','https:'].includes(target.protocol)) continue;
+      if (/contact|support|help|quote|demo|book|appointment|get-in-touch/i.test(target.pathname)) {
+        target.search = '';
+        target.hash = '';
+        contactPageLinks.add(target.toString());
+      }
+    } catch { /* Ignore invalid public links. */ }
+  }
 
   for (const sub of subpages) {
     try {
-      const { html: subHtml } = await fetchWithTimeout(sub);
+      const { html: subHtml, finalUrl: subFinalUrl } = await fetchWithTimeout(sub);
       const sub$ = cheerio.load(subHtml);
-      pages.push({ url: sub, text: extractText(sub$, subHtml) });
+      pages.push({ url: subFinalUrl, text: extractText(sub$, subHtml) });
+      contactForms.push(...extractPublicContactForms(subHtml, subFinalUrl));
+      emailCandidates.push(...extractPublicEmails(subHtml, subFinalUrl));
+      if (/contact|support|help|quote|demo|book|appointment|get-in-touch/i.test(new URL(subFinalUrl).pathname)) {
+        contactPageLinks.add(subFinalUrl);
+      }
     } catch {
       /* skip subpage on failure */
     }
@@ -235,7 +302,7 @@ export async function fetchSite(rawUrl: string): Promise<SiteSnapshot> {
       else if (['http:', 'https:'].includes(target.protocol)) externalLinksCount++;
     } catch { /* Invalid links are excluded from counts. */ }
   }
-  const publicEmails = extractPublicEmails(html, finalUrl);
+  const publicEmails = [...new Map(emailCandidates.map((candidate) => [candidate.email, candidate])).values()].slice(0, 50);
 
   const auditSignals = {
     hasViewportMeta: Boolean($('meta[name="viewport"]').attr('content')),
@@ -257,6 +324,8 @@ export async function fetchSite(rawUrl: string): Promise<SiteSnapshot> {
   return {
     url: finalUrl,
     publicEmails,
+    contactForms: [...new Map(contactForms.map((form) => [form.pageUrl + '|' + form.actionUrl, form])).values()].slice(0, 20),
+    contactPageLinks: [...contactPageLinks].slice(0, 20),
     auditSignals,
     title,
     metaDescription,
