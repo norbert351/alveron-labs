@@ -183,8 +183,9 @@ Alveron. n8n must never bypass the API's approval checks.
 ```
 Schedule (daily)
   → Get Due Follow-ups
-  → Send approved follow-up
-  → Advance Sequence
+  → Queue follow-up message in Alveron
+  → Send through the same verified provider path
+  → API records the send and advances the sequence
 ```
 
 The API enforces cancellation when a reply arrives, a lead is rejected, a
