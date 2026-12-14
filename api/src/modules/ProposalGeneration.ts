@@ -66,10 +66,10 @@ export async function generateProposal(input: {
     expected_benefit: String(result.expected_benefit || '').trim(),
     next_step: String(result.next_step || '').trim(),
     scope_summary: String(result.scope_summary || result.suggested_solution || '').trim(),
-    deliverables: Array.isArray(result.deliverables) ? result.deliverables.map(String).slice(0, 12) : [],
+    deliverables: input.serviceContext?.deliverables?.slice(0, 12) || (Array.isArray(result.deliverables) ? result.deliverables.map(String).slice(0, 12) : []),
     assumptions: Array.isArray(result.assumptions) ? result.assumptions.map(String).slice(0, 12) : [],
     exclusions: Array.isArray(result.exclusions) ? result.exclusions.map(String).slice(0, 12) : [],
-    pricing_guidance: String(result.pricing_guidance || input.serviceContext?.pricingGuidance || 'Prepare a quote after discovery and written scope confirmation.').trim(),
-    timeline_guidance: String(result.timeline_guidance || 'Confirm a delivery schedule after requirements, dependencies and review time are agreed.').trim(),
+    pricing_guidance: String(input.serviceContext?.pricingGuidance || 'Prepare a quote after discovery and written scope confirmation.').trim(),
+    timeline_guidance: input.serviceContext?.typicalDeliveryDays ? 'A preliminary planning reference is ' + input.serviceContext.typicalDeliveryDays + ' days. Confirm the actual schedule after scope, dependencies and review time are agreed.' : 'Confirm a delivery schedule after requirements, dependencies and review time are agreed.',
   };
 }
