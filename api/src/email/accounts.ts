@@ -240,6 +240,15 @@ export async function sendOutreachMessage(outreachId: number, messageId: number)
   );
   if (msgRes.rowCount === 0) throw new Error('Message not found');
   const msg = msgRes.rows[0];
+  if (msg.status === 'sent' || msg.status === 'delivered') {
+    return { status: 'already_sent', result: { providerMessageId: msg.provider_message_id, threadId: msg.provider_thread_id } };
+  }
+  if (msg.status === 'sending') {
+    throw new SafetyGateError('message_in_progress', 'This message is already being sent. Wait for its delivery result before retrying.');
+  }
+  if (!['queued', 'failed'].includes(String(msg.status))) {
+    throw new SafetyGateError('message_not_sendable', `Message status ${msg.status} cannot be sent.`);
+  }
   const recipient = String(msg.public_contact_email || '').trim().toLowerCase();
   if (!msg.public_contact_email_verified || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)) {
     throw new SafetyGateError(
