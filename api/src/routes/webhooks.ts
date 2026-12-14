@@ -405,13 +405,14 @@ export function registerWebhookRoutes(app: FastifyInstance) {
          AND o.status NOT IN ('rejected','bounced','failed','paused')
          AND c.public_contact_email_verified = true
          AND c.public_contact_email IS NOT NULL
-       ORDER BY o.sent_at`
+       ORDER BY o.sent_at`,
+      [maxSequenceSteps]
     );
     const now = Date.now();
     const due: any[] = [];
     for (const row of res.rows) {
       const steps: any[] = Array.isArray(row.steps) ? row.steps : [];
-      const sentAt = new Date(row.sent_at || row.created_at).getTime();
+      const sentAt = new Date(row.sent_at).getTime();
       // next pending step index
       const nextIdx = steps.findIndex((s) => s.status === 'pending');
       if (nextIdx === -1) continue;
