@@ -1,3 +1,4 @@
+import { extractPublicEmails } from '../src/modules/websiteFetcher.ts';
 import { auditSiteSnapshot } from '../src/modules/websiteAudit.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -225,6 +226,19 @@ test('website audit, service catalogue and contact enrichment migrations are add
   for (const migration of [auditMigration,proposalMigration,contactsMigration]) {
     assert.doesNotMatch(migration, /\bDROP\s+(TABLE|COLUMN|INDEX)\b/i);
   }
+});
+
+test('public email extraction keeps source evidence and filters placeholder domains', () => {
+  const candidates = extractPublicEmails(
+    '<html><body><a href="mailto:hello@realbusiness.com">Email us</a><p>For support contact support@realbusiness.com or test@example.com</p></body></html>',
+    'https://realbusiness.com/contact'
+  );
+  assert.equal(candidates.length, 2);
+  assert.equal(candidates.find((item) => item.email === 'hello@realbusiness.com')?.method, 'mailto');
+  assert.equal(candidates.find((item) => item.email === 'hello@realbusiness.com')?.confidence, 0.95);
+  assert.equal(candidates.find((item) => item.email === 'support@realbusiness.com')?.method, 'visible_text');
+  assert.ok(candidates.every((item) => item.sourceUrl === 'https://realbusiness.com/contact'));
+  assert.ok(candidates.every((item) => !item.email.includes('example.com')));
 });
 
 test('static website audit reports only observed HTML signals and explicit test limits', () => {
