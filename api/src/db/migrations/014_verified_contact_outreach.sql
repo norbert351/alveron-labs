@@ -6,3 +6,8 @@ ALTER TABLE outreach_messages
   ADD COLUMN IF NOT EXISTS body TEXT;
 CREATE INDEX IF NOT EXISTS idx_companies_verified_contact
   ON companies(id) WHERE public_contact_email_verified = true;
+ALTER TABLE outreach_messages
+  ADD COLUMN IF NOT EXISTS follow_up_step_index INT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_outreach_message_follow_up_step
+  ON outreach_messages(outreach_id, follow_up_step_index)
+  WHERE follow_up_step_index IS NOT NULL;
