@@ -20,6 +20,7 @@ export default function CompanyDetailPage() {
   const [contactEmail, setContactEmail] = useState('');
   const [contactSource, setContactSource] = useState('');
   const [contactNote, setContactNote] = useState('');
+  const [contactCandidates, setContactCandidates] = useState<any[]>([]);
   const [auditReports, setAuditReports] = useState<any[]>([]);
 
   const load = useCallback(() => {
@@ -41,6 +42,53 @@ export default function CompanyDetailPage() {
       setAuditReports((current) => [result.report, ...current]);
     } catch (e: any) {
       setMsg(e.message || 'Website audit failed');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  useEffect(() => {
+    api.get<{ candidates: any[] }>(`/api/companies/${id}/contact-candidates`).then((result) => setContactCandidates(result.candidates)).catch(() => {});
+  }, [id]);
+
+  async function enrichContacts() {
+    setBusy('contact-enrichment');
+    setMsg('');
+    try {
+      const result = await api.post<{ candidates: any[] }>(`/api/companies/${id}/contact-enrichment`, {});
+      setContactCandidates(result.candidates);
+      setMsg(result.note);
+    } catch (e: any) {
+      setMsg(e.message || 'Contact enrichment failed');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function verifyContactCandidate(candidate: any) {
+    if (!window.confirm('Have you checked the source page and confirmed this is a public business contact for this company?')) return;
+    setBusy('verify-contact-' + candidate.id);
+    setMsg('');
+    try {
+      await api.post(`/api/contact-candidates/${candidate.id}/verify`, { confirm: true });
+      const result = await api.get<{ candidates: any[] }>(`/api/companies/${id}/contact-candidates`);
+      setContactCandidates(result.candidates);
+      load();
+    } catch (e: any) {
+      setMsg(e.message || 'Could not verify this contact');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function rejectContactCandidate(candidateId: number) {
+    setBusy('reject-contact-' + candidateId);
+    try {
+      await api.patch(`/api/contact-candidates/${candidateId}`, { status: 'rejected' });
+      const result = await api.get<{ candidates: any[] }>(`/api/companies/${id}/contact-candidates`);
+      setContactCandidates(result.candidates);
+    } catch (e: any) {
+      setMsg(e.message || 'Could not reject this candidate');
     } finally {
       setBusy('');
     }
@@ -319,6 +367,40 @@ export default function CompanyDetailPage() {
                 Save verified contact
               </button>
             </div>
+          </div>
+
+          <div className="card p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <div className="section-title">Public contact discovery</div>
+                <p className="mt-1 text-xs text-ink-muted">Find emails published in the company website. Every candidate needs human review.</p>
+              </div>
+              <button className="btn-ghost shrink-0" onClick={enrichContacts} disabled={!!busy || !company.website}>
+                {busy === 'contact-enrichment' ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                Find emails
+              </button>
+            </div>
+            {contactCandidates.length ? (
+              <div className="space-y-2">
+                {contactCandidates.map((candidate) => (
+                  <div key={candidate.id} className="rounded-lg border border-obsidian-border bg-obsidian-raised/50 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="break-all text-xs font-medium text-ink">{candidate.email}</span>
+                      <StatusPill status={candidate.status} />
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">{candidate.evidence}</p>
+                    <div className="mt-1 text-[10px] text-ink-muted">Confidence {Math.round(Number(candidate.confidence) * 100)}% · {candidate.extraction_method}</div>
+                    <a href={candidate.source_url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[11px] text-electric-bright hover:underline">Open source page</a>
+                    {candidate.status === 'pending' && (
+                      <div className="mt-2 flex gap-2">
+                        <button className="btn-primary text-xs" disabled={!!busy} onClick={() => verifyContactCandidate(candidate)}>Verify email</button>
+                        <button className="btn-ghost text-xs" disabled={!!busy} onClick={() => rejectContactCandidate(candidate.id)}>Reject</button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : <p className="text-xs text-ink-muted">No public email candidates have been collected yet.</p>}
           </div>
 
           {proposals.length > 0 && (
