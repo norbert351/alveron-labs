@@ -35,6 +35,7 @@ Implemented in this branch:
 - Extract email candidates from public homepage mailto links and visible text.
 - Save the source URL, evidence snippet, extraction method and confidence.
 - Dashboard review, rejection and explicit human verification.
+- Daily inactive-by-default n8n workflow for contact candidate collection.
 - Email sending remains blocked until a company contact is verified.
 
 Still required:
@@ -79,12 +80,18 @@ Still required:
 Already merged:
 - Accepted proposals create a client project and starter milestones.
 - Project status and milestone tracking APIs and dashboard exist.
+- Durable project update timeline records notes, status changes and milestone changes with internal/client visibility labels.
 
 Still required:
-- Client-facing portal, project updates, approvals, file handover, time/budget tracking and service-level reporting.
+- Client-facing portal and external access controls, project approvals, file handover, time/budget tracking and service-level reporting.
 - Delivery notifications and project workflow automation in n8n.
 
 ## Phase 8: Production readiness
+
+Added in this branch:
+- API and dashboard systemd unit templates, an Nginx reverse-proxy example, VPS resource preflight checks and a repeatable release verification script.
+- Resource caps for n8n, SearXNG and optional Ollama containers.
+- CI validation for n8n workflow JSON, shell scripts and deployment assets.
 
 Still required before production sign-off:
 - Run all migrations against a production-like PostgreSQL backup and verify rollback/restore procedures.
