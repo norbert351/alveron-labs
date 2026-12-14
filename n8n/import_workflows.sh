@@ -64,7 +64,7 @@ PY
     exit 1
   fi
 
-  existing_id="$(python3 - "$workflows_file" "$TMP_DIR/workflow.json" <<'PY'
+  existing_info="$(python3 - "$workflows_file" "$TMP_DIR/workflow.json" <<'PY'
 import json
 import sys
 with open(sys.argv[1], encoding="utf-8") as source:
@@ -73,16 +73,25 @@ with open(sys.argv[2], encoding="utf-8") as source:
     target = json.load(source)
 items = listing.get("data", listing if isinstance(listing, list) else [])
 match = next((item for item in items if item.get("name") == target.get("name")), None)
-print(match.get("id", "") if match else "")
+if match:
+    print(str(match.get("id", "")) + "|" + str(bool(match.get("active", False))).lower())
+else:
+    print("|false")
 PY
 )"
+
+  IFS='|' read -r existing_id existing_active <<< "$existing_info"
+  if [[ -n "$existing_id" && "$existing_active" == "true" ]]; then
+    echo "Skipping active workflow $existing_id. Deactivate it in n8n before importing an update."
+    continue
+  fi
 
   method="POST"
   endpoint="$N8N_BASE_URL/api/v1/workflows"
   if [[ -n "$existing_id" ]]; then
     method="PUT"
     endpoint="$N8N_BASE_URL/api/v1/workflows/$existing_id"
-    echo "Updating existing workflow $existing_id"
+    echo "Updating inactive workflow $existing_id"
   fi
   status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
     --max-time 30 --request "$method" \
