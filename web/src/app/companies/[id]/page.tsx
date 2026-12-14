@@ -17,6 +17,9 @@ export default function CompanyDetailPage() {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const [stageNote, setStageNote] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactSource, setContactSource] = useState('');
+  const [contactNote, setContactNote] = useState('');
 
   const load = useCallback(() => {
     api
@@ -236,6 +239,36 @@ export default function CompanyDetailPage() {
               </div>
             </div>
           )}
+
+          <div className="card p-5">
+            <div className="section-title mb-2">Verified public contact</div>
+            {company.public_contact_email_verified && company.public_contact_email ? (
+              <div className="mb-3 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-emerald-300">
+                Verified email: {company.public_contact_email}
+                <div className="mt-1 text-[11px] text-ink-muted">Source evidence is saved on this company record.</div>
+              </div>
+            ) : (
+              <p className="mb-3 text-xs leading-relaxed text-ink-muted">Add an email address only after checking that it is publicly listed for this business. Alveron blocks sending until a contact is verified here.</p>
+            )}
+            <div className="space-y-2">
+              <input className="input w-full" type="email" placeholder="Public contact email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} />
+              <input className="input w-full" type="url" placeholder="Public source URL" value={contactSource} onChange={(e) => setContactSource(e.target.value)} />
+              <textarea className="input min-h-20 w-full" placeholder="Where the address was found, for example the official contact page" value={contactNote} onChange={(e) => setContactNote(e.target.value)} />
+              <button
+                className="btn-primary w-full"
+                disabled={!!busy || !contactEmail.trim() || !contactSource.trim() || !contactNote.trim()}
+                onClick={() => {
+                  if (!window.confirm('Have you checked that this email is publicly listed for this business?')) return;
+                  void act('contact', () => api.patch(`/api/companies/${company.id}/contact`, {
+                    email: contactEmail, source_url: contactSource, evidence_note: contactNote, confirm: true,
+                  }));
+                }}
+              >
+                {busy === 'contact' ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                Save verified contact
+              </button>
+            </div>
+          </div>
 
           {proposals.length > 0 && (
             <div className="card p-5">
