@@ -393,7 +393,7 @@ export function registerWebhookRoutes(app: FastifyInstance) {
     const cfg = (await getSetting('follow_up')) || { enabled: true, days: [0, 4, 9], max_follow_ups: 2 };
     if (cfg.enabled === false) return reply.send({ items: [] });
     const days: number[] = (cfg.days || [0, 4, 9]).filter((d: any) => Number.isFinite(Number(d))).map(Number);
-    const maxSteps = Math.max(0, Number(cfg.max_follow_ups ?? days.length - 1));
+    const maxSequenceSteps = Math.max(1, Number(cfg.max_follow_ups ?? days.length - 1) + 1);
     const res = await pool.query(
       `SELECT f.id AS sequence_id, f.outreach_id, f.current_step, f.steps,
               o.subject, o.body, o.target_company, o.recommended_service, o.sent_at,
